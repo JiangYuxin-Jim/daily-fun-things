@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>数字花园 · digital garden</title>
+<style>
+  :root{
+    --bg:#0d1110; --panel:#141a17; --panel2:#1b2320; --line:#26302b;
+    --text:#dfe7e1; --dim:#8ba095; --green:#7bd88f; --green2:#3fa45c;
+    --gold:#e8c46a; --rose:#e88a9a;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{
+    background:radial-gradient(1200px 700px at 70% -10%, #17241c 0%, var(--bg) 60%);
+    color:var(--text);
+    font:14px/1.65 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    overflow:hidden;
+  }
+  #app{display:grid;grid-template-columns:300px 1fr 330px;height:100vh}
+  aside{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+  aside.right{border-right:none;border-left:1px solid var(--line)}
+  .head{padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+  .brand{font-size:16px;font-weight:600;letter-spacing:.5px}
+  .brand span{color:var(--green)}
+  .sub{color:var(--dim);font-size:12px;margin-top:2px}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px 16px}
+  .stat{background:var(--panel2);border-radius:8px;padding:6px 9px}
+  .stat b{display:block;font-size:15px;color:var(--green)}
+  .stat i{font-style:normal;color:var(--dim);font-size:11px}
+  .search{margin:0 16px 8px}
+  input,textarea,select,button{font-family:inherit;font-size:13px;color:var(--text)}
+  input[type=text],input[type=search],textarea,select{
+    width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;
+    padding:7px 10px;outline:none;
+  }
+  input:focus,textarea:focus,select:focus{border-color:var(--green2)}
+  .list{overflow:auto;flex:1;padding:0 10px 12px;min-height:0}
+  .item{padding:8px 10px;border-radius:8px;cursor:pointer;border:1px solid transparent;margin-bottom:4px}
+  .item:hover{background:var(--panel2)}
+  .item.active{background:var(--panel2);border-color:var(--green2)}
+  .item .t{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .item .m{color:var(--dim);font-size:11px;display:flex;gap:8px}
+  .dot{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:5px;vertical-align:1px}
+  .btn{
+    background:var(--panel2);border:1px solid var(--line);border-radius:8px;
+    padding:7px 12px;cursor:pointer;transition:.15s;
+  }
+  .btn:hover{border-color:var(--green2);color:var(--green)}
+  .btn.primary{background:linear-gradient(180deg,#3fa45c,#2c7a44);border-color:#3fa45c;color:#04150a;font-weight:600}
+  .btn.primary:hover{filter:brightness(1.1);color:#04150a}
+  .btn.mini{padding:3px 8px;font-size:12px}
+  .row{display:flex;gap:8px;padding:10px 16px}
+  .row .btn{flex:1}
+  main{position:relative;min-width:0}
+  canvas{display:block;width:100%;height:100%;cursor:grab}
+  canvas.drag{cursor:grabbing}
+  .legend{
+    position:absolute;left:14px;bottom:14px;background:rgba(20,26,23,.86);
+    border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:11px;color:var(--dim);
+    backdrop-filter:blur(4px);
+  }
+  .legend b{color:var(--text);font-weight:500}
+  .hint{position:absolute;right:14px;top:14px;font-size:11px;color:var(--dim);background:rgba(20,26,23,.8);padding:6px 10px;border-radius:8px;border:1px solid var(--line)}
+  /* 详情面板 */
+  .detail{display:flex;flex-direction:column;height:100%;min-height:0}
+  .detail .body{flex:1;overflow:auto;padding:0 16px 16px}
+  .titleIn{font-size:15px;font-weight:600;background:transparent;border:none;border-bottom:1px dashed var(--line);border-radius:0;padding:8px 0;margin-bottom:6px}
+  .titleIn:focus{border-bottom-color:var(--green2)}
+  textarea.editor{
+    min-height:calc(100vh - 330px);resize:none;line-height:1.75;
+    background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;
+  }
+  .tagline{margin:8px 0 10px;display:flex;flex-wrap:wrap;gap:6px}
+  .chip{font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(123,216,143,.12);color:var(--green);border:1px solid rgba(123,216,143,.3)}
+  .chip.tag{background:rgba(232,196,106,.1);color:var(--gold);border-color:rgba(232,196,106,.3);cursor:pointer}
+  .path{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dim);margin-top:8px}
+  .bar{height:5px;border-radius:3px;background:var(--panel2);overflow:hidden;margin:4px 0 8px}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--green2),var(--green))}
+  .kb{display:flex;justify-content:space-between;font-size:11px;color:var(--dim)}
+  .links{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+  .lk{font-size:11px;padding:2px 7px;border-radius:6px;background:var(--panel2);border:1px solid var(--line);cursor:pointer;color:var(--text);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lk:hover{border-color:var(--green2);color:var(--green)}
+  .sec{font-size:11px;color:var(--dim);letter-spacing:1px;margin-top:14px;text-transform:uppercase}
+  .empty{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:var(--dim);gap:8px;text-align:center;padding:20px}
+  .empty .big{font-size:34px}
+  .tips{padding:10px 16px;border-top:1px solid var(--line);font-size:12px;color:var(--dim)}
+  .tips div{margin-bottom:4px}
+  .tips div:before{content:"· ";color:var(--green)}
+  #toast{
+    position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);opacity:0;
+    background:rgba(30,40,34,.96);border:1px solid var(--green2);color:var(--green);
+    padding:8px 16px;border-radius:999px;font-size:13px;pointer-events:none;transition:.25s;z-index:9;
+  }
+  #toast.on{opacity:1;transform:translate(-50%,0)}
+  @media (max-width:1000px){
+    #app{grid-template-columns:1fr;grid-template-rows:1fr 0;height:100vh}
+    aside.right{display:none}
+    aside.left{position:absolute;z-index:5;width:260px;height:100%;background:rgba(20,26,23,.97)}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside class="left">
+    <div class="head">
+      <div class="brand">🌱 数字<span>花园</span></div>
+      <div class="sub">笔记即种子，链接即根系</div>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="sNotes">0</b><i>棵植物</i></div>
+      <div class="stat"><b id="sWords">0</b><i>总字数</i></div>
+      <div class="stat"><b id="sLinks">0</b><i>条根系</i></div>
+      <div class="stat"><b id="sClusters">0</b><i>片独立区域</i></div>
+    </div>
+    <div class="search"><input id="q" type="search" placeholder="搜索笔记标题 / 正文 / #标签"></div>
+    <div class="row">
+      <button class="btn primary" id="newBtn">+ 播种</button>
+      <button class="btn" id="exportBtn">导出</button>
+    </div>
+    <div class="list" id="list"></div>
+  </aside>
+
+  <main>
+    <canvas id="cv"></canvas>
+    <div class="hint">拖动节点可拨开枝叶 · 点击查看</div>
+    <div class="legend">
+      <div><b>植物高度</b> = 笔记的字数与链接数</div>
+      <div>灰色孤岛 = 还没连进根系</div>
+    </div>
+  </main>
+
+  <aside class="right">
+    <div class="detail" id="detail"></div>
+    <div class="tips" id="tips"></div>
+  </aside>
+</div>
+<div id="toast"></div>
+
+<script src="garden.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
