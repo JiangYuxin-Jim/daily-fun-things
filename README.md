@@ -40,6 +40,7 @@
 | 2026-11-27 | Day 28 | [今天吃什么 · food-wheel](./2026-11-27-food-wheel) | 加权决策转盘：候选菜单随手加、每道菜可调 1×~9× 权重，转一下让转盘拍板并附一句口味点评，菜单自动存本地 | 实用工具 | HTML/Canvas/JS 零依赖 |
 | 2026-11-28 | Day 29 | [键盘音效实验室 · keyboard-sound](./2026-11-28-keyboard-sound) | Web Audio 实时合成 7 种键盘敲击音色，连击越快音高越高，配声波可视化与 KPM 统计，零音频文件 | 创意实验 | HTML/Web Audio/JS 零依赖 |
 | 2026-11-29 | Day 30 | [数字花园 · digital-garden](./2026-11-29-digital-garden) | 笔记即种子、链接即根系：字数与双链把笔记养成八阶植物，确定性力导向布局画出可见的花园图谱，可导出 Markdown | 创意工具 | HTML/Canvas 2D/JS 零依赖 |
+| 2026-11-30 | Day 31 | [图标工坊 · favicon-forge](./2026-11-30-favicon-forge) | 输入站点名字即得专属字母图标：FNV+mulberry32 确定性派生出配色与几何，预览 16/32/48/64px 与标签页真实效果，一键复制内联代码或下载 SVG/512 PNG | 工具 | HTML/SVG/JS 零依赖 |
 
 > 完整 30 天清单见 [ROADMAP.md](./ROADMAP.md)
 

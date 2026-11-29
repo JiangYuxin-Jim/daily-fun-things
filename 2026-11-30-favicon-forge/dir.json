@@ -1,0 +1,9 @@
+{
+  "date": "2026-11-30",
+  "day": 31,
+  "name": "图标工坊 · Favicon Forge",
+  "slug": "favicon-forge",
+  "desc": "输入站点名字，用确定性 PRNG 派生专属配色的字母图标，可导出 SVG / PNG 并一键复制接入代码",
+  "type": "工具",
+  "stack": "HTML/CSS/JS 零依赖 + SVG"
+}
