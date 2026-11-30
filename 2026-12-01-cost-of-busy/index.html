@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>忙碌换算器 · Cost of Busy</title>
+<style>
+  :root {
+    --bg: #14121a;
+    --panel: #1e1b26;
+    --line: #2e2a38;
+    --text: #ece9f2;
+    --mute: #9a93a8;
+    --green: #3ee08f;
+    --teal: #18b6a0;
+    --amber: #f0a03c;
+    --grey: #6a6275;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--text);
+    background:
+      radial-gradient(900px 500px at 15% -10%, rgba(62,224,143,.10), transparent 60%),
+      radial-gradient(800px 500px at 90% 10%, rgba(240,160,60,.08), transparent 60%),
+      var(--bg);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    padding: 28px 18px 60px;
+  }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  header h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: .5px; }
+  header h1 span { color: var(--green); }
+  header p { color: var(--mute); margin: 0 0 22px; font-size: 14px; line-height: 1.6; }
+  .grid { display: grid; grid-template-columns: 320px 1fr; gap: 18px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
+
+  .slider { margin-bottom: 18px; }
+  .slider:last-child { margin-bottom: 4px; }
+  .slider label { display: flex; justify-content: space-between; font-size: 13px; color: var(--mute); margin-bottom: 8px; }
+  .slider label b { color: var(--text); font-weight: 600; }
+  input[type=range] { -webkit-appearance: none; width: 100%; height: 4px; border-radius: 4px; background: var(--line); outline: none; }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%;
+    background: linear-gradient(140deg, var(--green), var(--teal)); cursor: pointer;
+    box-shadow: 0 0 0 4px rgba(62,224,143,.14);
+  }
+
+  .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 16px; }
+  .stat { background: rgba(255,255,255,.02); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+  .stat small { display: block; color: var(--mute); font-size: 12px; margin-bottom: 6px; }
+  .stat b { font-size: 26px; font-weight: 700; }
+  .stat.big { grid-column: span 2; background: linear-gradient(120deg, rgba(240,160,60,.13), rgba(240,160,60,.03)); border-color: #4b3a26; }
+  .stat.big b { color: var(--amber); font-size: 34px; }
+  .stat p { margin: 6px 0 0; font-size: 12px; color: var(--mute); line-height: 1.5; }
+  .stat.focus b { color: var(--green); }
+  .stat.block b { color: var(--teal); }
+
+  .bar { position: relative; height: 16px; border-radius: 8px; background: var(--grey); overflow: hidden; margin: 4px 0 10px; }
+  .bar #bar-fill { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, var(--green), var(--teal)); }
+  .bar #bar-meet { position: absolute; inset: 0 auto 0 0; background: var(--amber); opacity: .85; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--mute); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+
+  h3 { font-size: 14px; margin: 20px 0 10px; color: var(--mute); font-weight: 600; letter-spacing: .4px; }
+  .blocks { display: flex; gap: 3px; height: 42px; align-items: stretch; }
+  .frag { background: linear-gradient(180deg, var(--green), var(--teal)); border-radius: 4px; min-width: 3px; }
+  .empty { color: var(--mute); font-size: 13px; }
+
+  ul.clean { list-style: none; padding: 0; margin: 0; }
+  #meta-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  #meta-list li { background: rgba(255,255,255,.02); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 13px; color: var(--mute); }
+  #meta-list b { color: var(--text); font-size: 20px; margin-right: 4px; }
+
+  #advice li { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px dashed var(--line); font-size: 13.5px; line-height: 1.6; }
+  #advice li:last-child { border-bottom: 0; }
+  #advice em { font-style: normal; }
+
+  button {
+    width: 100%; margin-top: 18px; padding: 12px; border-radius: 12px; border: 0; cursor: pointer;
+    background: linear-gradient(120deg, var(--green), var(--teal)); color: #0d1a13; font-weight: 700; font-size: 14px;
+    transition: transform .1s ease, filter .2s ease;
+  }
+  button:hover { filter: brightness(1.08); }
+  button:active { transform: scale(.99); }
+  footer { text-align: center; color: #5c5668; font-size: 12px; margin-top: 34px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>忙碌换算器 · <span>Cost of Busy</span></h1>
+    <p>会议和中断不是「占掉那几十分钟」这么简单——每次被切断，脑子要 20 多分钟才回得来。<br/>
+       拖几下，看看今天的忙碌真正花了多少。</p>
+  </header>
+
+  <div class="grid">
+    <section class="card">
+      <div class="slider">
+        <label>今天开了几场会 <b id="meetings-v">3 场</b></label>
+        <input id="meetings" type="range" min="0" max="10" step="1" value="3" />
+      </div>
+      <div class="slider">
+        <label>平均每场多长 <b id="avgMin-v">30 分钟</b></label>
+        <input id="avgMin" type="range" min="10" max="120" step="5" value="30" />
+      </div>
+      <div class="slider">
+        <label>被打断了几次 <b id="interruptions-v">4 次</b></label>
+        <input id="interruptions" type="range" min="0" max="20" step="1" value="4" />
+      </div>
+      <div class="slider">
+        <label>原本想深度干多久 <b id="deepHours-v">3.0 小时</b></label>
+        <input id="deepHours" type="range" min="0" max="8" step="0.5" value="3" />
+      </div>
+      <button id="copy">复制这份账单</button>
+    </section>
+
+    <section class="card">
+      <div class="stats">
+        <div class="stat big">
+          <small>隐性损失时间</small>
+          <b id="waste">0 小时</b>
+          <p id="waste-sub"></p>
+        </div>
+        <div class="stat">
+          <small>按 ¥300/小时折算</small>
+          <b id="money">¥0</b>
+        </div>
+        <div class="stat focus">
+          <small>真正专注占比</small>
+          <b id="focus">0%</b>
+        </div>
+        <div class="stat block">
+          <small>平均专注块长</small>
+          <b id="block">0 分钟</b>
+        </div>
+      </div>
+
+      <div class="bar"><div id="bar-fill"></div><div id="bar-meet"></div></div>
+      <div class="legend" id="bar-legend"></div>
+
+      <h3>你的专注时间被切成了这样（每块 = 一次连续专注）</h3>
+      <div class="blocks" id="blocks"></div>
+
+      <h3>这些时间够你…</h3>
+      <ul class="clean" id="meta-list"></ul>
+
+      <h3>止血建议</h3>
+      <ul class="clean" id="advice"></ul>
+    </section>
+  </div>
+
+  <footer>核心模型：每场会后余震 10 分钟 · 每次中断恢复 23 分钟（Mark et al. 2008）· 每天可用深度池 6 小时</footer>
+</div>
+
+<script src="./js/core.js"></script>
+<script src="./js/app.js"></script>
+</body>
+</html>

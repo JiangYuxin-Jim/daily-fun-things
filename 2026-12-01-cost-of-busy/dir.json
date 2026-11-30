@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-01",
+  "day": 32,
+  "name": "忙碌换算器 · Cost of Busy",
+  "slug": "cost-of-busy",
+  "desc": "把今天的会议和中断换算成隐性损失时间、折算金额与被切碎的专注块，附三条止血建议",
+  "type": "工具",
+  "stack": "HTML/CSS/JS 零依赖"
+}
