@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>对比度审计 · Contrast Audit</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --panel-2: #1e222b;
+    --line: #2a3039;
+    --text: #e6e9ef;
+    --muted: #8b93a3;
+    --ok: #35d07f;
+    --warn: #f5b544;
+    --bad: #ff5f6d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: radial-gradient(1200px 600px at 15% -10%, #1d2431 0%, var(--bg) 55%);
+    color: var(--text);
+    font: 15px/1.55 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    min-height: 100vh;
+    padding: 32px 20px 64px;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+  header { margin-bottom: 26px; }
+  h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: .5px; }
+  h1 span { color: var(--muted); font-weight: 400; font-size: 15px; margin-left: 8px; }
+  .sub { color: var(--muted); font-size: 13.5px; }
+  .grid { display: grid; grid-template-columns: 380px 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: linear-gradient(180deg, var(--panel) 0%, var(--panel-2) 100%);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px;
+  }
+  .row { margin-bottom: 14px; }
+  label.lbl { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; letter-spacing: .4px; }
+  .colorline { display: flex; gap: 8px; align-items: center; }
+  input[type="color"] {
+    width: 46px; height: 40px; padding: 0; border: 1px solid var(--line);
+    border-radius: 9px; background: none; cursor: pointer;
+  }
+  input[type="text"] {
+    flex: 1; min-width: 0; background: #0d0f13; border: 1px solid var(--line);
+    color: var(--text); border-radius: 9px; padding: 9px 11px; font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size: 13.5px; outline: none;
+  }
+  input[type="text"]:focus { border-color: #3d77ff; }
+  .btnrow { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+  button {
+    background: #242a35; color: var(--text); border: 1px solid var(--line);
+    border-radius: 9px; padding: 8px 13px; font-size: 13px; cursor: pointer;
+    transition: .15s;
+  }
+  button:hover { background: #2d3542; border-color: #3a4350; }
+  button:active { transform: translateY(1px); }
+  button.primary { background: #2b5bf0; border-color: #2b5bf0; }
+  button.primary:hover { background: #3a68ff; }
+  .preview {
+    margin-top: 16px; border-radius: 12px; padding: 22px 20px;
+    border: 1px solid rgba(255,255,255,.08); transition: .2s;
+  }
+  .preview .big { font-size: 22px; font-weight: 600; margin-bottom: 6px; }
+  .preview .body { font-size: 14.5px; line-height: 1.6; }
+  .preview .small { font-size: 12px; opacity: .85; margin-top: 10px; }
+  /* Results */
+  .scorebox { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
+  .bigratio {
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size: 40px; font-weight: 700; letter-spacing: -1px; line-height: 1;
+  }
+  .scorebox .meta { flex: 1; min-width: 180px; }
+  .passhead { font-size: 14px; color: var(--muted); }
+  .badges { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 8px; }
+  .badge {
+    font-size: 12px; padding: 5px 10px; border-radius: 999px; font-weight: 600;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .badge .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .badge.ok { background: rgba(53,208,127,.12); color: var(--ok); }
+  .badge.ok .dot { background: var(--ok); }
+  .badge.bad { background: rgba(255,95,109,.12); color: var(--bad); }
+  .badge.bad .dot { background: var(--bad); }
+  h2.sec { font-size: 14px; color: var(--muted); font-weight: 600; letter-spacing: .5px; margin: 22px 0 10px; }
+  .fixrow {
+    display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+    background: #12151a; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px;
+    flex-wrap: wrap;
+  }
+  .fixrow .text { flex: 1; min-width: 180px; font-size: 13px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip {
+    font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px;
+    padding: 4px 8px; border-radius: 6px; cursor: pointer; border: 1px solid transparent;
+    color: #0b0d10; font-weight: 600; transition: .15s;
+  }
+  .chip:hover { outline: 2px solid #fff; outline-offset: 1px; }
+  .scale { display: flex; flex-direction: column; gap: 5px; }
+  .scalerow { display: flex; align-items: center; gap: 10px; }
+  .swatch { flex: 1; height: 26px; border-radius: 6px; display: flex; align-items: center; justify-content: flex-end; padding: 0 8px; font-size: 11px; font-weight: 700; }
+  .sq { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+  .note { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .copied { color: var(--ok); font-size: 12px; margin-left: 6px; opacity: 0; transition: .2s; }
+  .copied.show { opacity: 1; }
+  .err { color: var(--bad); font-size: 12px; min-height: 16px; margin-top: 4px; }
+  .out { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; background: #0d0f13;
+    border: 1px solid var(--line); border-radius: 10px; padding: 12px; white-space: pre-wrap; color: #b8c0cf; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>对比度审计 <span>WCAG 2.1 Contrast Audit</span></h1>
+    <div class="sub">选两个颜色 → 实时算出对比度、四个等级是否过线，并给出「刚好达标」的邻近替代色。点色块即可复制。</div>
+  </header>
+
+  <div class="grid">
+    <section class="card">
+      <div class="row">
+        <label class="lbl">文字颜色 (前景)</label>
+        <div class="colorline">
+          <input type="color" id="fgPick" value="#e6e9ef" />
+          <input type="text" id="fgHex" value="#e6e9ef" spellcheck="false" />
+        </div>
+      </div>
+      <div class="row">
+        <label class="lbl">背景颜色</label>
+        <div class="colorline">
+          <input type="color" id="bgPick" value="#0f1115" />
+          <input type="text" id="bgHex" value="#0f1115" spellcheck="false" />
+        </div>
+      </div>
+      <div class="err" id="err"></div>
+      <div class="btnrow">
+        <button id="swapBtn" title="交换前景/背景">⇅ 交换</button>
+        <button id="randBtn">🎲 随机</button>
+        <button id="autoBtn" class="primary" title="自动选一个对比度最高的黑白文字">✦ 智能文字色</button>
+      </div>
+
+      <div class="preview" id="preview">
+        <div class="big">你好，世界 Hello</div>
+        <div class="body">正文示例：The quick brown fox jumps over the lazy dog. 天地玄黄，宇宙洪荒。</div>
+        <div class="small">辅助小字 · 12px caption</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="scorebox">
+        <div class="bigratio" id="ratioBig">—</div>
+        <div class="meta">
+          <div class="passhead">等级判定（AAA 7 / AA 4.5 / AA 大字 3 / UI 3）</div>
+          <div class="badges" id="badges"></div>
+        </div>
+      </div>
+
+      <h2 class="sec">紧贴达标线的替代色（点一下替换）</h2>
+      <div id="fixes"></div>
+
+      <h2 class="sec">两侧各走几档灰度（看边界，不破坏色相）</h2>
+      <div class="scale" id="scale"></div>
+
+      <h2 class="sec">一键复制</h2>
+      <div class="btnrow">
+        <button data-copy="hex">复制 HEX</button>
+        <button data-copy="rgb">复制 RGB</button>
+        <button data-copy="hsl">复制 HSL</button>
+        <button data-copy="css">复制 CSS 变量</button>
+      </div>
+      <div class="out" id="out"></div>
+    </section>
+  </div>
+</div>
+
+<script src="contrast.js"></script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const fgPick = $('fgPick'), fgHex = $('fgHex');
+  const bgPick = $('bgPick'), bgHex = $('bgHex');
+  const preview = $('preview'), err = $('err');
+  const ratioBig = $('ratioBig'), badges = $('badges'), fixes = $('fixes');
+  const scale = $('scale'), out = $('out');
+
+  function toast(msg) {
+    err.textContent = msg ? msg : '';
+  }
+
+  function syncInputs(source, target, inputEl) {
+    // source: picker; target: text
+    target.value = source.value;
+    update();
+  }
+
+  function readHex(str, fallback) {
+    const norm = CContrast.normalizeHex(str);
+    return norm || null;
+  }
+
+  function currentColors() {
+    const fg = CContrast.normalizeHex(fgHex.value);
+    const bg = CContrast.normalizeHex(bgHex.value);
+    return { fg, bg };
+  }
+
+  function badge(ok, label, why) {
+    return `<span class="badge ${ok ? 'ok' : 'bad'}" title="${why}"><span class="dot"></span>${label}</span>`;
+  }
+
+  function render() {
+    const { fg, bg } = currentColors();
+    if (!fg) { toast('前景色不是合法的 HEX 格式（支持 #abc / #aabbcc / rgb()）'); return; }
+    if (!bg) { toast('背景色不是合法的 HEX 格式（支持 #abc / #aabbcc / rgb()）'); return; }
+    toast('');
+
+    const ratio = CContrast.contrastRatio(fg, bg);
+    ratioBig.textContent = ratio.toFixed(2) + ' : 1';
+    ratioBig.style.color = ratio >= 7 ? 'var(--ok)' : ratio >= 4.5 ? 'var(--warn)' : 'var(--bad)';
+
+    const p = CContrast.passSummary(ratio);
+    badges.innerHTML =
+      badge(p.aaa, 'AAA 普通文本 7:1') +
+      badge(p.aa, 'AA 普通文本 4.5:1') +
+      badge(p.large, 'AA 大字 3:1') +
+      badge(p.ui, 'UI 组件 3:1');
+
+    preview.style.background = bg;
+    preview.style.color = fg;
+    preview.style.borderColor = 'rgba(128,128,128,.25)';
+
+    // Fixes: finding a nearby color that just meets thresholds
+    const targets = [
+      { need: 7, label: 'AAA 7:1' },
+      { need: 4.5, label: 'AA 4.5:1' }
+    ];
+    fixes.innerHTML = '';
+    let anyFix = false;
+    targets.forEach((t) => {
+      if (ratio >= t.need) return;
+      const res = CContrast.nudgeToTarget(fg, bg, t.need);
+      if (!res) return;
+      anyFix = true;
+      const row = document.createElement('div');
+      row.className = 'fixrow';
+      row.innerHTML = `<div class="text">把<b>文字色</b>调到刚好 ${t.label}：</div>`;
+      const chips = document.createElement('div');
+      chips.className = 'chips';
+      res.candidates.forEach((c) => {
+        const r = CContrast.contrastRatio(c, bg);
+        const chip = document.createElement('span');
+        chip.className = 'chip';
+        chip.style.background = c;
+        chip.style.color = CContrast.bestText(c);
+        chip.title = '点击应用 ' + c + ' · ' + r.toFixed(2) + ':1';
+        chip.textContent = c + ' (' + r.toFixed(2) + ')';
+        chip.onclick = () => {
+          fgHex.value = c; fgPick.value = c; update();
+        };
+        chips.appendChild(chip);
+      });
+      row.appendChild(chips);
+      fixes.appendChild(row);
+    });
+    if (!anyFix) {
+      fixes.innerHTML = '<div class="note">🎉 已经达到 AAA（7:1）以上，无需调整。</div>';
+    }
+
+    // Gray-ladder scale: show bg and fg and some steps in between
+    scale.innerHTML = '';
+    const stops = CContrast.grayLadder(fg, bg, 7);
+    stops.forEach((c) => {
+      const rr = CContrast.contrastRatio(c, bg);
+      const line = document.createElement('div');
+      line.className = 'scalerow';
+      const sw = document.createElement('div');
+      sw.className = 'swatch';
+      sw.style.background = bg;
+      sw.style.color = c;
+      sw.textContent = 'Aa ' + rr.toFixed(2) + ':1';
+      const box = document.createElement('div');
+      box.className = 'sq';
+      box.style.background = c;
+      line.appendChild(sw);
+      line.appendChild(box);
+      scale.appendChild(line);
+    });
+
+    // Output block
+    const rgba = CContrast.hexToRgb(fg);
+    const bgrgba = CContrast.hexToRgb(bg);
+    const hsl = CContrast.rgbToHsl(rgba.r, rgba.g, rgba.b);
+    out.textContent =
+      `/* 前景：${fg} · 背景：${bg} · ${ratio.toFixed(2)}:1 */\n` +
+      `--fg: ${fg};  /* rgb(${rgba.r}, ${rgba.g}, ${rgba.b}) */\n` +
+      `--bg: ${bg};  /* hsl(${Math.round(hsl.h)}, ${Math.round(hsl.s * 100)}%, ${Math.round(hsl.l * 100)}%) */\n` +
+      `/* 最合适的单色文字：${CContrast.bestText(bg)} */\n` +
+      `/* 背景 RGB：rgb(${bgrgba.r}, ${bgrgba.g}, ${bgrgba.b}) */`;
+  }
+
+  function update() { render(); }
+
+  // picker <-> text
+  fgPick.addEventListener('input', () => { fgHex.value = fgPick.value; update(); });
+  bgPick.addEventListener('input', () => { bgHex.value = bgPick.value; update(); });
+  fgHex.addEventListener('input', () => {
+    const n = CContrast.normalizeHex(fgHex.value);
+    if (n) fgPick.value = n;
+    update();
+  });
+  bgHex.addEventListener('input', () => {
+    const n = CContrast.normalizeHex(bgHex.value);
+    if (n) bgPick.value = n;
+    update();
+  });
+
+  $('swapBtn').onclick = () => {
+    const a = fgHex.value, b = bgHex.value;
+    fgHex.value = b; bgHex.value = a;
+    const na = CContrast.normalizeHex(a), nb = CContrast.normalizeHex(b);
+    if (na && nb) { fgPick.value = nb; bgPick.value = na; }
+    update();
+  };
+
+  $('randBtn').onclick = () => {
+    const f = CContrast.randomHex(), b = CContrast.randomHex();
+    fgHex.value = f; bgHex.value = b;
+    fgPick.value = f; bgPick.value = b;
+    update();
+  };
+
+  $('autoBtn').onclick = () => {
+    const { bg } = currentColors();
+    if (!bg) { toast('先填一个合法背景色'); return; }
+    const t = CContrast.bestText(bg);
+    fgHex.value = t; fgPick.value = t;
+    update();
+  };
+
+  // Copy buttons
+  document.querySelectorAll('[data-copy]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const { fg, bg, ratio } = (function () {
+        const nf = CContrast.normalizeHex(fgHex.value);
+        const nb = CContrast.normalizeHex(bgHex.value);
+        if (!nf || !nb) return { fg: fgHex.value, bg: bgHex.value, ratio: 0 };
+        return { fg: nf, bg: nb, ratio: CContrast.contrastRatio(nf, nb) };
+      })();
+      let text = '';
+      const kind = btn.dataset.copy;
+      if (kind === 'hex') text = fg;
+      else if (kind === 'rgb') {
+        const c = CContrast.hexToRgb(fg);
+        text = `rgb(${c.r}, ${c.g}, ${c.b})`;
+      } else if (kind === 'hsl') {
+        const c = CContrast.hexToRgb(fg);
+        const h = CContrast.rgbToHsl(c.r, c.g, c.b);
+        text = `hsl(${Math.round(h.h)}, ${Math.round(h.s * 100)}%, ${Math.round(h.l * 100)}%)`;
+      } else if (kind === 'css') {
+        text = `--fg: ${fg};\n--bg: ${bg};\n/* contrast ${ratio.toFixed(2)}:1 (fg on bg) */`;
+      }
+      navigator.clipboard && navigator.clipboard.writeText(text).then(() => {
+        btn.textContent = '已复制 ✓';
+        setTimeout(() => { btn.textContent = btn.dataset._orig || btn.textContent; }, 900);
+      }).catch(() => {});
+      if (!btn.dataset._orig) btn.dataset._orig = btn.textContent;
+    });
+  });
+
+  // Inline the "copied" label reset properly
+  document.querySelectorAll('[data-copy]').forEach((b) => {
+    const orig = b.textContent;
+    b.addEventListener('click', () => {
+      setTimeout(() => { b.textContent = orig; }, 900);
+      b.textContent = '已复制 ✓';
+    });
+  });
+
+  // Init
+  update();
+})();
+</script>
+</body>
+</html>

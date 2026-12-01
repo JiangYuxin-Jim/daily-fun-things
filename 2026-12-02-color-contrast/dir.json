@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-02",
+  "day": 33,
+  "name": "对比度审计 · Contrast Audit",
+  "slug": "color-contrast",
+  "desc": "输入前景色与背景色，实时算 WCAG 2.1 对比度、四档通过情况，并给出保持色相、刚好达标的替代色",
+  "type": "工具",
+  "stack": "HTML/CSS/JS 零依赖"
+}
