@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>贴纸工厂 · Paste to Table</title>
+<style>
+  :root {
+    --bg: #0d1014;
+    --panel: #151a21;
+    --line: #262d38;
+    --text: #e7ebf2;
+    --muted: #8993a4;
+    --accent: #5fe1a8;
+    --accent-2: #6aa9ff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: radial-gradient(900px 500px at 10% -10%, #1a2634 0%, var(--bg) 60%);
+    color: var(--text);
+    font: 15px/1.6 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    padding: 30px 18px 60px;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  h1 small { color: var(--muted); font-weight: 400; font-size: 14px; margin-left: 8px; }
+  .sub { color: var(--muted); font-size: 13.5px; margin-bottom: 20px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 880px) { .cols { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    min-height: 340px;
+  }
+  .card-h { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .card-h b { font-size: 13px; color: var(--muted); font-weight: 600; letter-spacing: .5px; }
+  .card-h .sp { flex: 1; }
+  textarea {
+    flex: 1;
+    width: 100%;
+    min-height: 260px;
+    resize: vertical;
+    background: #0b0e13;
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 12px;
+    font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    outline: none;
+  }
+  textarea:focus { border-color: var(--accent-2); }
+  button {
+    cursor: pointer;
+    background: #1d2530;
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 6px 11px;
+    font-size: 12.5px;
+    transition: .15s;
+  }
+  button:hover { background: #263041; border-color: #35415a; }
+  button.primary { background: var(--accent); color: #06231a; border-color: var(--accent); font-weight: 600; }
+  button.primary:hover { filter: brightness(1.08); }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0 0; }
+  .stats { margin-left: auto; color: var(--muted); font-size: 12.5px; }
+  .stats b { color: var(--accent); }
+  .warn { margin-top: 10px; color: #f5b544; font-size: 12.5px; white-space: pre-wrap; }
+  .out {
+    flex: 1;
+    overflow: auto;
+    background: #0b0e13;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 10px;
+    font: 13px/1.55 ui-monospace, Menlo, Consolas, monospace;
+    white-space: pre;
+    tab-size: 2;
+    color: #d6e2f0;
+  }
+  .out table { border-collapse: collapse; font-family: inherit; white-space: normal; }
+  .out td, .out th { border: 1px solid var(--line); padding: 5px 9px; text-align: left; }
+  .out th { background: #18202b; color: var(--accent); }
+  .out tr:nth-child(even) td { background: #10151c; }
+  .seg { display: flex; gap: 6px; }
+  .seg button.on { border-color: var(--accent-2); color: var(--accent-2); }
+  label.chk { font-size: 12.5px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+  .toast {
+    position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 20px);
+    background: #1d2530; border: 1px solid var(--line); color: var(--accent);
+    padding: 8px 16px; border-radius: 10px; font-size: 13px;
+    opacity: 0; pointer-events: none; transition: .22s;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>贴纸工厂 <small>Paste to Table</small></h1>
+  <div class="sub">把接口返回、日志、聊天里的一坨 JSON 粘进来 —— 自动找出 JSON 片段，整理成 Markdown 表格 / CSV。</div>
+
+  <div class="cols">
+    <div class="card">
+      <div class="card-h"><b>输入</b><span class="sp"></span>
+        <button id="sample">示例</button>
+        <button id="clear">清空</button>
+      </div>
+      <textarea id="in" spellcheck="false" placeholder='[{ "id": 1, "name": "Alice" }, { "id": 2, "name": "Bob", "tags": ["x","y"] }]'></textarea>
+      <div class="warn" id="warn"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><b>输出</b><span class="sp"></span>
+        <div class="seg">
+          <button data-mode="md" class="on">Markdown</button>
+          <button data-mode="csv">CSV</button>
+          <button data-mode="preview">预览</button>
+        </div>
+        <button class="primary" id="copy">复制</button>
+      </div>
+      <div class="out" id="out"></div>
+    </div>
+  </div>
+
+  <div class="bar">
+    <label class="chk"><input type="checkbox" id="header" checked /> 带表头</label>
+    <span class="stats" id="stats">—</span>
+  </div>
+</div>
+<div class="toast" id="toast">已复制</div>
+
+<script src="tidy.js"></script>
+<script>
+(function () {
+  const T = window.TidyGen;
+  const $in = document.getElementById('in');
+  const $out = document.getElementById('out');
+  const $warn = document.getElementById('warn');
+  const $stats = document.getElementById('stats');
+  const $header = document.getElementById('header');
+  const $toast = document.getElementById('toast');
+  let mode = 'md';
+  let current = '';
+
+  const SAMPLE = `GET /api/orders?page=2
+{
+  "code": 0,
+  "data": [
+    { "id": 1041, "user": "张三", "amount": 199.5, "paid": true,  "tags": ["vip", "复购"] },
+    { "id": 1042, "user": "李四", "amount": 89,    "paid": false, "note": "申请发票 | 已备注" },
+    { "id": 1043, "user": "王五", "amount": 320,   "paid": true,  "note": null }
+  ]
+}
+trace: 3 rows returned in 12ms`;
+
+  function render() {
+    const text = $in.value;
+    let res;
+    try { res = T.tidy(text, { header: $header.checked }); }
+    catch (e) { $warn.textContent = '解析失败：' + e.message; return; }
+
+    $warn.textContent = res.warnings.join('\n');
+    if (!text.trim()) {
+      $out.textContent = '';
+      $stats.textContent = '—';
+      return;
+    }
+    if (res.stats.count === 0) {
+      $out.textContent = '（没有可解析的 JSON）';
+      $stats.textContent = '0 行';
+      current = '';
+      return;
+    }
+    $stats.innerHTML = '<b>' + res.stats.count + '</b> 行 · <b>' + res.stats.cols + '</b> 列';
+    if (mode === 'preview') {
+      $out.innerHTML = toHtmlTable(res);
+    } else if (mode === 'csv') {
+      current = T.toCsv(text);
+      $out.textContent = current;
+    } else {
+      current = res.out;
+      $out.textContent = current;
+    }
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  }
+  function toHtmlTable(res) {
+    const head = '<tr>' + res.cols.map((c) => '<th>' + esc(c) + '</th>').join('') + '</tr>';
+    const body = res.rows.map((r) =>
+      '<tr>' + res.cols.map((c) => '<td>' + esc(T.cell(r[c])) + '</td>').join('') + '</tr>'
+    ).join('');
+    return '<table>' + head + body + '</table>';
+  }
+
+  function toast(msg) {
+    $toast.textContent = msg;
+    $toast.classList.add('show');
+    setTimeout(() => $toast.classList.remove('show'), 1300);
+  }
+
+  async function copy() {
+    if (!current) { toast('没有可复制的内容'); return; }
+    try {
+      await navigator.clipboard.writeText(current);
+      toast('已复制');
+    } catch (e) {
+      const ta = document.createElement('textarea');
+      ta.value = current; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); ta.remove();
+      toast('已复制');
+    }
+  }
+
+  $in.addEventListener('input', render);
+  $header.addEventListener('change', render);
+  document.getElementById('sample').onclick = () => { $in.value = SAMPLE; render(); };
+  document.getElementById('clear').onclick = () => { $in.value = ''; render(); $in.focus(); };
+  document.getElementById('copy').onclick = copy;
+  document.querySelectorAll('.seg button').forEach((b) => {
+    b.onclick = () => {
+      mode = b.dataset.mode;
+      document.querySelectorAll('.seg button').forEach((x) => x.classList.toggle('on', x === b));
+      render();
+    };
+  });
+
+  $in.value = SAMPLE;
+  render();
+})();
+</script>
+</body>
+</html>
