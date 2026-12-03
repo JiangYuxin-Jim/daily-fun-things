@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-04",
+  "day": 35,
+  "name": "JWT 窥探镜 · Peek",
+  "slug": "jwt-peek",
+  "desc": "本地解码 JWT，把 exp/iat/nbf 翻成人话、标出过期状态与 alg:none 危险，并支持 HS256 本地验签",
+  "type": "工具",
+  "stack": "HTML/CSS/JS 零依赖"
+}
