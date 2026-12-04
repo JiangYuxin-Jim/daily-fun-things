@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-05",
+  "day": 36,
+  "name": "YAML 摆正镜 · Lint",
+  "slug": "yaml-lint",
+  "desc": "本地校验 YAML 缩进与结构，逐行报错、类型着色，并一键规范成 2 空格缩进",
+  "type": "工具",
+  "stack": "HTML/CSS/JS 零依赖"
+}

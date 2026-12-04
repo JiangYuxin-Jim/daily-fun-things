@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YAML 摆正镜 · Lint</title>
+<style>
+  :root{
+    --bg:#0f1117; --panel:#171a23; --panel2:#1e2230; --line:#2b3040;
+    --fg:#e6e8ee; --dim:#8c93a6; --ok:#3fb950; --warn:#d29922; --err:#f85149;
+    --accent:#7aa2f7;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+       background:var(--bg);color:var(--fg);height:100vh;display:flex;flex-direction:column}
+  header{display:flex;align-items:center;gap:14px;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--panel)}
+  header h1{font-size:15px;margin:0;font-weight:600;letter-spacing:.5px}
+  header .sub{color:var(--dim);font-size:12px}
+  header .sp{flex:1}
+  button{background:var(--panel2);color:var(--fg);border:1px solid var(--line);padding:6px 12px;border-radius:6px;
+         cursor:pointer;font:inherit;font-size:12px}
+  button:hover{border-color:var(--accent);color:var(--accent)}
+  button.primary{background:var(--accent);color:#0b0d12;border-color:var(--accent);font-weight:600}
+  button.primary:hover{filter:brightness(1.1);color:#0b0d12}
+  main{flex:1;display:grid;grid-template-columns:1fr 1fr;min-height:0}
+  .pane{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line)}
+  .pane:last-child{border-right:none}
+  .ph{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--line);
+      font-size:12px;color:var(--dim);background:var(--panel)}
+  .ph b{color:var(--fg);font-weight:600}
+  .ph .sp{flex:1}
+  textarea,.out{flex:1;margin:0;border:none;outline:none;resize:none;background:transparent;color:var(--fg);
+        padding:14px 16px;font:inherit;overflow:auto;white-space:pre;tab-size:2}
+  .out{background:#12141c}
+  .out .ln{color:var(--dim);user-select:none}
+  .k{color:#7dcfff}.s{color:#9ece6a}.n{color:#ff9e64}.b{color:#bb9af7}.null{color:#565f89}.p{color:#565f89}
+  #status{display:flex;align-items:center;gap:8px;padding:8px 18px;border-top:1px solid var(--line);
+          font-size:12px;background:var(--panel);min-height:40px;flex-wrap:wrap}
+  .badge{padding:1px 8px;border-radius:10px;font-size:11px;font-weight:600}
+  .badge.ok{background:rgba(63,185,80,.15);color:var(--ok)}
+  .badge.warn{background:rgba(210,153,34,.15);color:var(--warn)}
+  .badge.err{background:rgba(248,81,73,.15);color:var(--err)}
+  .msg{color:var(--warn)} .msg.err{color:var(--err)}
+  .tabs{display:flex;gap:4px}
+  .tabs button.on{color:var(--accent);border-color:var(--accent)}
+  .stats{color:var(--dim);font-size:11px;margin-left:auto}
+  .hint{color:var(--dim);font-size:11px}
+  @media(max-width:820px){main{grid-template-columns:1fr;grid-template-rows:1fr 1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>YAML 摆正镜</h1>
+  <span class="sub">粘贴 → 实时报错 / 类型着色 / 一键规范成 2 空格缩进</span>
+  <span class="sp"></span>
+  <button id="beautify" class="primary">摆正</button>
+  <button id="sample">示例</button>
+  <button id="clear">清空</button>
+</header>
+<main>
+  <section class="pane">
+    <div class="ph"><b>输入</b><span class="hint">支持 : 映射 / - 序列 / [] {} / | &gt; 块标量</span></div>
+    <textarea id="input" spellcheck="false" placeholder="粘贴 YAML……"></textarea>
+  </section>
+  <section class="pane">
+    <div class="ph">
+      <b>解析结果</b>
+      <span class="sp"></span>
+      <div class="tabs">
+        <button data-tab="tree" class="on">树</button>
+        <button data-tab="norm">规范 YAML</button>
+        <button data-tab="json">JSON</button>
+      </div>
+    </div>
+    <div class="out" id="out"></div>
+  </section>
+</main>
+<div id="status"></div>
+<script src="core.js"></script>
+<script>
+(function(){
+  var $ = function(s){ return document.querySelector(s); };
+  var input = $('#input'), out = $('#out'), status = $('#status');
+  var tab = 'tree';
+  var latest = null;
+
+  var SAMPLE = '# 服务配置示例\napp:\n  name: demo\n  port: 8080\n  tags: [web, api]\n  limits:\n    cpu: 0.5\n    memory: "512Mi"\nworkers:\n  - name: alpha\n    replicas: 2\n  - name: beta\n    replicas: 1\n  - name: gamma\n    replicas: 1\n    enabled: false\ndescription: >\n  这是折叠块标量，\n  会合并成一行。\n';
+
+  function esc(s){ return String(s).replace(/[&<>]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]; }); }
+
+  function colorScalar(v){
+    if (v === null) return '<span class="null">null</span>';
+    if (typeof v === 'number') return '<span class="n">' + esc(v) + '</span>';
+    if (typeof v === 'boolean') return '<span class="b">' + v + '</span>';
+    return '<span class="s">' + esc(JSON.stringify(v)).replace(/^"|"$/g,'"') + '</span>';
+  }
+
+  function renderTree(v){
+    var lines = [];
+    function walk(node, indent){
+      var pad = '  '.repeat(indent);
+      if (Array.isArray(node)) {
+        if (!node.length) { lines.push(pad + '<span class="p">[ ]</span>'); return; }
+        node.forEach(function(it, i){
+          if (it && typeof it === 'object') { lines.push(pad + '<span class="p">-</span>'); walk(it, indent + 1); }
+          else lines.push(pad + '<span class="p">-</span> ' + colorScalar(it));
+        });
+      } else if (node && typeof node === 'object') {
+        var ks = Object.keys(node);
+        if (!ks.length) { lines.push(pad + '<span class="p">{ }</span>'); return; }
+        ks.forEach(function(k){
+          var val = node[k];
+          if (val && typeof val === 'object' && (Array.isArray(val) ? val.length : Object.keys(val).length)) {
+            lines.push(pad + '<span class="k">' + esc(k) + '</span><span class="p">:</span>');
+            walk(val, indent + 1);
+          } else if (Array.isArray(val)) lines.push(pad + '<span class="k">' + esc(k) + '</span><span class="p">: [ ]</span>');
+          else if (val && typeof val === 'object') lines.push(pad + '<span class="k">' + esc(k) + '</span><span class="p">: { }</span>');
+          else if (typeof val === 'string' && val.indexOf('\n') >= 0) {
+            lines.push(pad + '<span class="k">' + esc(k) + '</span><span class="p">: |</span>');
+            val.split('\n').forEach(function(l){ lines.push(pad + '  <span class="s">' + esc(l) + '</span>'); });
+          } else lines.push(pad + '<span class="k">' + esc(k) + '</span><span class="p">:</span> ' + colorScalar(val));
+        });
+      } else {
+        lines.push(pad + colorScalar(node));
+      }
+    }
+    walk(v, 0);
+    return lines.map(function(l, i){ return '<span class="ln">' + String(i+1).padStart(3,' ') + ' </span>' + l; }).join('\n');
+  }
+
+  function plain(text){
+    return text.split('\n').map(function(l, i){
+      return '<span class="ln">' + String(i+1).padStart(3,' ') + ' </span>' + esc(l);
+    }).join('\n');
+  }
+
+  function run(){
+    var src = input.value;
+    if (!src.trim()) {
+      latest = null; out.textContent = '';
+      status.innerHTML = '<span class="badge ok">空</span><span class="hint">左侧粘贴 YAML 开始</span>';
+      return;
+    }
+    var r = YamlLint.parse(src);
+    latest = r;
+    if (r.errors.length) {
+      out.innerHTML = '<span class="badge err">解析失败</span>\n' + r.errors.map(function(e){
+        return '<span class="err-ln">第 ' + e.line + ' 行：' + esc(e.msg) + '</span>';
+      }).join('\n');
+      status.innerHTML = '<span class="badge err">错误 ' + r.errors.length + '</span>' +
+        r.errors.map(function(e){ return '<span class="msg err">第 ' + e.line + ' 行 ' + esc(e.msg) + '</span>'; }).join('');
+      return;
+    }
+    paint();
+    var st = YamlLint.stats(r.value);
+    var bit = '<span class="badge ok">有效</span>' +
+      '<span class="hint">映射 ' + st.maps + ' · 序列 ' + st.seqs + ' · 标量 ' + st.scalars + ' · 深度 ' + st.maxDepth + '</span>';
+    if (r.warnings.length) {
+      bit += '<span class="badge warn">提示 ' + r.warnings.length + '</span>' +
+        r.warnings.map(function(w){ return '<span class="msg">第 ' + w.line + ' 行 ' + esc(w.msg) + '</span>'; }).join('');
+    }
+    status.innerHTML = bit;
+  }
+
+  function paint(){
+    if (!latest || latest.errors.length) return;
+    if (tab === 'tree') out.innerHTML = renderTree(latest.value);
+    else if (tab === 'norm') out.innerHTML = plain(YamlLint.stringify(latest.value));
+    else out.innerHTML = plain(JSON.stringify(latest.value, null, 2)) + '\n';
+  }
+
+  input.addEventListener('input', run);
+  $('#beautify').addEventListener('click', function(){
+    if (!latest || latest.errors.length) { run(); return; }
+    input.value = YamlLint.stringify(latest.value);
+    run(); flash('已摆正');
+  });
+  function flash(msg){
+    var s = document.createElement('span');
+    s.className = 'badge ok'; s.textContent = msg;
+    status.insertBefore(s, status.firstChild);
+    setTimeout(function(){ s.remove(); }, 1200);
+  }
+  $('#sample').addEventListener('click', function(){ input.value = SAMPLE; run(); });
+  $('#clear').addEventListener('click', function(){ input.value = ''; run(); input.focus(); });
+  document.querySelectorAll('.tabs button').forEach(function(b){
+    b.addEventListener('click', function(){
+      document.querySelectorAll('.tabs button').forEach(function(x){ x.classList.remove('on'); });
+      b.classList.add('on');
+      tab = b.dataset.tab;
+      if (!latest || latest.errors.length) return;
+      if (tab === 'norm' && latest.errors.length) return;
+      paint();
+    });
+  });
+  document.addEventListener('keydown', function(e){
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); $('#beautify').click(); }
+  });
+  input.value = SAMPLE;
+  run();
+})();
+</script>
+</body>
+</html>
