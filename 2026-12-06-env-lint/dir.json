@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-06",
+  "day": 37,
+  "name": "环境变量体检 · env-lint",
+  "slug": "env-lint",
+  "desc": "粘贴 .env 实时体检：揪出 export 前缀、键内空格、重复键、被注释吞掉的值等问题，一键修复并生成规范 .env / .env.example / shell 片段，内容不出浏览器",
+  "type": "工具",
+  "stack": "HTML/CSS/JS 零依赖"
+}

@@ -9,6 +9,7 @@
 
 | 日期 | Day | 项目 | 一句话介绍 | 类型 | 技术栈 |
 |---|---|---|---|---|---|
+| 2026-12-06 | Day 37 | [环境变量体检 · env-lint](./2026-12-06-env-lint) | 粘贴 .env 实时逐行体检并一键修复，生成规范 .env / .env.example / shell 片段，内容不出浏览器 | 工具 | HTML/JS 零依赖 |
 | 2026-12-05 | Day 36 | [YAML 摆正镜 · yaml-lint](./2026-12-05-yaml-lint) | 本地校验 YAML 结构并逐行报错，类型着色 + 一键摆正成 2 空格缩进 | 工具 | HTML/JS 零依赖 |
 | 2026-12-04 | Day 35 | [JWT 窥探镜 · jwt-peek](./2026-12-04-jwt-peek) | 本地解码 JWT，过期时间翻成人话、标出 alg:none 危险，HS256 可现场验签 | 工具 | HTML/JS 零依赖 |
 | 2026-12-03 | Day 34 | [贴纸工厂 · brace-tidy](./2026-12-03-brace-tidy) | 从日志/接口返回里自动揪出 JSON 片段，整理成 Markdown 表格或 CSV | 工具 | HTML/JS 零依赖 |

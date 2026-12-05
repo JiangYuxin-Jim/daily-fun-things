@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>环境变量体检 · env-lint</title>
+<style>
+  :root{
+    --bg:#0f1117; --panel:#171a23; --panel2:#1e2230; --line:#2b3040;
+    --fg:#e6e8ee; --dim:#8c93a6; --ok:#3fb950; --warn:#d29922; --err:#f85149; --info:#7aa2f7;
+    --accent:#7aa2f7;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+       background:var(--bg);color:var(--fg);height:100vh;display:flex;flex-direction:column}
+  header{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+  header h1{font-size:15px;margin:0;font-weight:600;letter-spacing:.5px}
+  header .sub{color:var(--dim);font-size:12px}
+  header .sp{flex:1}
+  button{background:var(--panel2);color:var(--fg);border:1px solid var(--line);padding:6px 12px;border-radius:6px;
+         cursor:pointer;font:inherit;font-size:12px}
+  button:hover{border-color:var(--accent);color:var(--accent)}
+  button.primary{background:var(--accent);color:#0b0d12;border-color:var(--accent);font-weight:600}
+  button.primary:hover{filter:brightness(1.1);color:#0b0d12}
+  main{flex:1;display:grid;grid-template-columns:1fr 1fr;min-height:0}
+  .pane{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line)}
+  .pane:last-child{border-right:none}
+  .ph{display:flex;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid var(--line);
+      font-size:12px;color:var(--dim);background:var(--panel)}
+  .ph b{color:var(--fg);font-weight:600}
+  .ph .sp{flex:1}
+  .ph button{padding:3px 9px;font-size:11px}
+  .ph button.on{color:var(--accent);border-color:var(--accent)}
+  textarea{flex:1;margin:0;border:none;outline:none;resize:none;background:transparent;color:var(--fg);
+        padding:14px 16px;font:inherit;overflow:auto;white-space:pre;tab-size:2}
+  .right{flex:1;overflow:auto;background:#12141c}
+  .out{padding:14px 16px;font-size:13px}
+  .out pre{margin:0;white-space:pre-wrap;word-break:break-all}
+  .issue{display:flex;gap:10px;padding:7px 16px;border-bottom:1px solid #1b1f2a;font-size:12.5px;align-items:flex-start}
+  .issue:hover{background:#161a24}
+  .lv{flex:0 0 46px;font-size:10px;font-weight:700;padding:2px 0;border-radius:4px;text-align:center;color:#0b0d12}
+  .lv.err{background:var(--err)}.lv.warn{background:var(--warn)}.lv.info{background:var(--info)}
+  .il{flex:0 0 auto;color:var(--dim);cursor:pointer}
+  .il:hover{color:var(--accent)}
+  .im{flex:1}.im .code{color:var(--dim);font-size:11px;margin-left:6px}
+  .fixbtn{flex:0 0 auto;font-size:11px;padding:1px 8px}
+  .empty{padding:40px;text-align:center;color:var(--dim)}
+  .var-row{display:flex;gap:10px;padding:5px 16px;font-size:12.5px;border-bottom:1px solid #1b1f2a}
+  .var-row .k{color:#7dcfff;flex:0 0 auto;min-width:150px}
+  .var-row .v{color:#9ece6a;flex:1;word-break:break-all}
+  .var-row .v.empty{color:#6b7280;font-style:italic}
+  .var-row .eye{cursor:pointer;color:var(--dim);font-size:11px}
+  #status{display:flex;align-items:center;gap:8px;padding:8px 18px;border-top:1px solid var(--line);
+          font-size:12px;background:var(--panel);min-height:40px;flex-wrap:wrap}
+  .badge{padding:1px 8px;border-radius:10px;font-size:11px;font-weight:600;background:rgba(255,255,255,.06)}
+  .badge.ok{color:var(--ok)}.badge.warn{color:var(--warn)}.badge.err{color:var(--err)}.badge.info{color:var(--info)}
+  .stats{color:var(--dim);font-size:11px;margin-left:auto}
+  .toast{position:fixed;left:50%;bottom:60px;transform:translateX(-50%);background:var(--accent);color:#0b0d12;
+         padding:8px 16px;border-radius:8px;font-weight:600;font-size:12px;opacity:0;transition:opacity .2s;pointer-events:none}
+  .toast.on{opacity:1}
+  @media(max-width:820px){main{grid-template-columns:1fr;grid-template-rows:1fr 1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>环境变量体检</h1>
+  <span class="sub">粘贴 .env → 揪出坑 → 一键规范化 / 生成 .env.example</span>
+  <span class="sp"></span>
+  <button id="sample">示例</button>
+  <button id="clear">清空</button>
+</header>
+<main>
+  <div class="pane">
+    <div class="ph"><b>你的 .env</b><span class="sp"></span><span id="cnt" class="stats" style="margin:0"></span></div>
+    <textarea id="input" spellcheck="false" autocomplete="off" placeholder="在这里粘贴 .env 内容，或点「示例」"></textarea>
+  </div>
+  <div class="pane">
+    <div class="ph">
+      <div class="tabs" id="tabs">
+        <button data-tab="issues" class="on">体检报告</button>
+        <button data-tab="vars">变量表</button>
+        <button data-tab="norm">规范化</button>
+        <button data-tab="example">.env.example</button>
+        <button data-tab="shell">shell</button>
+      </div>
+      <span class="sp"></span>
+      <button id="copy" class="primary">复制</button>
+    </div>
+    <div class="right" id="out"></div>
+  </div>
+</main>
+<div id="status"></div>
+<div class="toast" id="toast">已复制</div>
+<script src="core.js"></script>
+<script>
+(function(){
+  var E = window.EnvLint;
+  var input = document.getElementById('input');
+  var out = document.getElementById('out');
+  var status = document.getElementById('status');
+  var cnt = document.getElementById('cnt');
+  var tab = 'issues';
+  var last = null;
+  var revealed = {}; // 变量表里被点开的键
+
+  function el(tag, cls, txt){ var e=document.createElement(tag); if(cls)e.className=cls; if(txt!=null)e.textContent=txt; return e; }
+  function esc(s){ return s; }
+
+  function render(){
+    var text = input.value;
+    last = E.lint(text);
+    cnt.textContent = last.vars.length + ' 个变量';
+    renderStatus();
+    renderBody();
+  }
+
+  function renderStatus(){
+    status.innerHTML='';
+    var s = last.summary;
+    if(!input.value.trim()){
+      var d=el('span','badge info','待输入'); status.appendChild(d);
+      status.appendChild(el('span','','粘贴内容后实时体检'));
+      return;
+    }
+    var errB = el('span','badge '+(s.errors?'err':'ok'), s.errors?s.errors+' 个错误':'无错误');
+    var warnB = el('span','badge '+(s.warns?'warn':'ok'), s.warns?s.warns+' 个警告':'无警告');
+    status.appendChild(errB); status.appendChild(warnB);
+    var summary = el('span','', '共 '+s.total+' 个变量');
+    if(s.empty) summary.textContent += ' · '+s.empty+' 个空值';
+    status.appendChild(summary);
+    if(!s.errors && !s.warns && s.total){
+      status.appendChild(el('span','badge ok','✅ 看起来很干净'));
+    }
+    status.appendChild(el('span','stats','本地解析，内容不会离开浏览器'));
+  }
+
+  function renderBody(){
+    out.innerHTML='';
+    if(tab==='issues') renderIssues();
+    else if(tab==='vars') renderVars();
+    else if(tab==='norm') renderPre(last.normalized || '（暂无可规范化的内容）');
+    else if(tab==='example') renderPre(E.toExample(input.value));
+    else if(tab==='shell') renderPre(E.toShell(input.value));
+  }
+
+  function renderPre(txt){
+    var wrap=el('div','out'); var pre=el('pre',null,txt); wrap.appendChild(pre); out.appendChild(wrap);
+  }
+
+  function renderIssues(){
+    if(!last.issues.length){
+      out.appendChild(el('div','empty', input.value.trim()? '🎉 没发现问题' : '还没有内容'));
+      return;
+    }
+    last.issues.forEach(function(is){
+      var row=el('div','issue');
+      row.appendChild(el('span','lv '+is.level, is.level==='err'?'错误':is.level==='warn'?'警告':'提示'));
+      var ln=el('span','il','L'+is.line);
+      ln.title='跳到这一行';
+      ln.onclick=function(){ jumpToLine(is.line); };
+      row.appendChild(ln);
+      var m=el('span','im');
+      m.appendChild(document.createTextNode(is.msg));
+      m.appendChild(el('span','code',is.code));
+      row.appendChild(m);
+      if(is.fix!=null){
+        var b=el('button','fixbtn','修复此行');
+        b.onclick=function(){ applyFix(is.line, is.fix); };
+        row.appendChild(b);
+      }
+      out.appendChild(row);
+    });
+  }
+
+  function renderVars(){
+    if(!last.vars.length){ out.appendChild(el('div','empty','还没有变量')); return; }
+    last.vars.forEach(function(v){
+      var row=el('div','var-row');
+      row.appendChild(el('span','k',v.key));
+      var show = v.secret && !revealed[v.key];
+      var val=el('span','v'+(v.empty?' empty':''), v.empty?'（空）':(show?E.mask(v.value):v.value));
+      row.appendChild(val);
+      if(v.secret && !v.empty){
+        var e=el('span','eye', show?'👁 显示':'🙈 隐藏');
+        e.onclick=function(){ revealed[v.key]=!revealed[v.key]; renderVars(); };
+        row.appendChild(e);
+      }
+      out.appendChild(row);
+    });
+  }
+
+  function jumpToLine(n){
+    var lines=input.value.split('\n');
+    var pos=0; for(var i=0;i<n-1 && i<lines.length;i++) pos+=lines[i].length+1;
+    input.focus();
+    input.setSelectionRange(pos, pos+(lines[n-1]||'').length);
+    // 粗略滚动到对应行
+    var lineH=21; input.scrollTop=Math.max(0,(n-4)*lineH);
+  }
+
+  function applyFix(n, fixLine){
+    var lines=input.value.split('\n');
+    if(n-1>=lines.length) return;
+    lines[n-1]=fixLine;
+    input.value=lines.join('\n');
+    render();
+    jumpToLine(n);
+    toast('已修复第 '+n+' 行');
+  }
+
+  // 复制当前 tab 的内容
+  function currentCopyText(){
+    if(tab==='norm') return last.normalized;
+    if(tab==='example') return E.toExample(input.value);
+    if(tab==='shell') return E.toShell(input.value);
+    if(tab==='vars') return last.vars.map(function(v){return v.key+'='+v.value;}).join('\n');
+    return last.issues.map(function(i){return 'L'+i.line+' ['+i.level+'] '+i.msg;}).join('\n');
+  }
+
+  var toastEl=document.getElementById('toast'); var toastT=null;
+  function toast(msg){ toastEl.textContent=msg; toastEl.classList.add('on'); clearTimeout(toastT); toastT=setTimeout(function(){toastEl.classList.remove('on');},1400); }
+
+  document.getElementById('copy').onclick=function(){
+    var txt=currentCopyText();
+    navigator.clipboard.writeText(txt).then(function(){toast('已复制');},function(){toast('复制失败，请手动选择');});
+  };
+
+  document.querySelectorAll('#tabs button').forEach(function(b){
+    b.onclick=function(){
+      document.querySelectorAll('#tabs button').forEach(function(x){x.classList.remove('on');});
+      b.classList.add('on'); tab=b.dataset.tab; renderBody();
+    };
+  });
+
+  var SAMPLE=[
+    '# 一份典型但到处是坑的 .env',
+    'APP_NAME=my-service',
+    'export DB_HOST=localhost',
+    'DB_PORT = 5432',
+    'API_KEY=sk-live-1234567890abc',
+    'JWT_SECRET=changeme',
+    'EMPTY_TOKEN=',
+    'WELCOME=hello world',
+    'CALLBACK=https://x.dev/#/cb',
+    'debug=true',
+    'APP_NAME=dup-service',
+    'DB_HOST=127.0.0.1'
+  ].join('\n');
+
+  document.getElementById('sample').onclick=function(){ input.value=SAMPLE; render(); };
+  document.getElementById('clear').onclick=function(){ input.value=''; revealed={}; render(); input.focus(); };
+  input.addEventListener('input', render);
+  render();
+})();
+</script>
+</body>
+</html>
