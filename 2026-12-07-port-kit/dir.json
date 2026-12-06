@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-07",
+  "day": 38,
+  "name": "端口雷达",
+  "slug": "port-kit",
+  "desc": "粘贴 ss/netstat/lsof 输出 + 服务端口规划，一眼看出端口冲突、占用进程并给出可用替代端口",
+  "type": "tool",
+  "stack": "HTML + CSS + Vanilla JS (Canvas 雷达)"
+}
