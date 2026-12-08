@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>时长显微镜 · duration-peek</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --line: #30363d;
+    --fg: #e6edf3; --dim: #8b949e; --accent: #58a6ff; --ok: #3fb950; --warn: #d29922; --err: #f85149;
+    --mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: radial-gradient(1200px 600px at 20% -10%, #1b2430 0%, transparent 60%), var(--bg);
+    color: var(--fg); font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    min-height: 100vh; padding: 32px 20px 64px;
+  }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: .5px; }
+  h1 span { color: var(--accent); }
+  .sub { color: var(--dim); margin: 0 0 24px; font-size: 13.5px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+  input.big {
+    width: 100%; padding: 14px 16px; font: 600 20px/1.4 var(--mono);
+    background: #0b0f14; color: var(--fg); border: 1px solid var(--line); border-radius: 10px; outline: none;
+    transition: border-color .15s;
+  }
+  input.big:focus { border-color: var(--accent); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .chip {
+    font: 12px var(--mono); padding: 5px 10px; border-radius: 999px; cursor: pointer; user-select: none;
+    background: #21262d; border: 1px solid var(--line); color: var(--dim);
+  }
+  .chip:hover { color: var(--fg); border-color: var(--accent); }
+  .hero { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 6px; }
+  .hero .big-num { font: 700 40px/1.1 var(--mono); color: var(--fg); letter-spacing: -1px; }
+  .hero .unit { color: var(--accent); font-size: 18px; }
+  .hero .clock { font: 500 18px var(--mono); color: var(--dim); }
+  .human { font-size: 18px; margin: 6px 0 18px; }
+  .human b { color: var(--ok); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .tile { background: #0d1117; border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; }
+  .tile .k { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .6px; }
+  .tile .v { font: 600 16px var(--mono); margin-top: 2px; word-break: break-all; }
+  .tile .v.small { font-size: 13px; font-weight: 500; }
+  .bars { margin-top: 18px; display: flex; flex-direction: column; gap: 8px; }
+  .bar-row { display: grid; grid-template-columns: 130px 1fr 84px; align-items: center; gap: 10px; font-size: 12.5px; }
+  .bar-track { height: 10px; background: #0b0f14; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+  .bar-fill { height: 100%; width: 0; background: linear-gradient(90deg, #1f6feb, #58a6ff); transition: width .25s ease; }
+  .bar-row .num { text-align: right; font: 12px var(--mono); color: var(--dim); }
+  .parts { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .part { font: 12px var(--mono); background: #1f2937; border: 1px solid #2d3748; border-radius: 6px; padding: 3px 8px; }
+  .part em { color: var(--accent); font-style: normal; }
+  .err { color: var(--err); font-size: 14px; }
+  .timeline { margin-top: 18px; }
+  .tl-track { position: relative; height: 34px; background: #0b0f14; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .tl-fill { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, rgba(88,166,255,.35), rgba(88,166,255,.08)); width: 0; transition: width .25s; }
+  .tl-ticks { display: flex; justify-content: space-between; font: 11px var(--mono); color: #57606a; margin-top: 4px; }
+  .muted { color: var(--dim); font-size: 12.5px; }
+  kbd { font: 11px var(--mono); background: #21262d; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 1px 5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>时长<span>显微镜</span></h1>
+  <p class="sub">把任何写法的时间片段 → 毫秒 / 时钟 / ISO 8601 / 心跳 / 帧数。中文英文混写都能认。<kbd>/</kbd> 聚焦输入框</p>
+
+  <div class="card">
+    <input id="inp" class="big" placeholder="例如 1h30m、两小时三十分钟、一个半小时、1:30、90s、2 weeks 1 day" autocomplete="off" spellcheck="false" />
+    <div class="chips" id="chips"></div>
+  </div>
+
+  <div class="card" id="result">
+    <div class="err" id="err" hidden></div>
+    <div id="ok" hidden>
+      <div class="hero">
+        <span class="big-num" id="secs">—</span><span class="unit">秒</span>
+        <span class="clock" id="clock"></span>
+      </div>
+      <div class="human" id="human"></div>
+      <div class="grid" id="tiles"></div>
+
+      <div class="bars" id="bars"></div>
+
+      <div class="parts" id="parts"></div>
+
+      <div class="timeline">
+        <div class="tl-track"><div class="tl-fill" id="tlfill"></div></div>
+        <div class="tl-ticks"><span>0</span><span id="tlmid">—</span><span id="tlend">—</span></div>
+      </div>
+    </div>
+  </div>
+  <p class="muted">口径提示：1 天 = 24h，1 周 = 7 天，1 月 ≈ 30 天，1 年 ≈ 365 天（不做日历精确计算）。静息心率按 75 bpm。</p>
+</div>
+
+<script src="core.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var inp = $('inp');
+  var CASES = ['1h30m', '两小时三十分钟', '一个半小时', '1:30', '90s', '2 weeks 1 day', '45分钟', '0.5h', '3天', '1h 45m 20s', '1500ms', '十五分钟'];
+  var chips = $('chips');
+  CASES.forEach(function (c) {
+    var el = document.createElement('span');
+    el.className = 'chip'; el.textContent = c;
+    el.onclick = function () { inp.value = c; render(); inp.focus(); };
+    chips.appendChild(el);
+  });
+
+  // 参考刻度：选一个「像人」的量级，让进度条有对比感
+  function friendlyScale(sec) {
+    var steps = [
+      [1, '1 秒'], [10, '10 秒'], [60, '1 分钟'], [300, '5 分钟'], [900, '15 分钟'],
+      [1800, '半小时'], [3600, '1 小时'], [4 * 3600, '4 小时'], [8 * 3600, '8 小时'],
+      [86400, '1 天'], [7 * 86400, '1 周'], [30 * 86400, '1 月'], [365 * 86400, '1 年']
+    ];
+    for (var i = 0; i < steps.length; i++) if (sec <= steps[i][0] * 1.0001) return steps[i];
+    return [Math.pow(10, Math.ceil(Math.log10(sec))), '十年+'];
+  }
+
+  function fmtInt(n) { return n.toLocaleString('en-US'); }
+
+  function render() {
+    var raw = inp.value;
+    var r = window.DurationPeek.parse(raw);
+    if (!raw.trim() || !r.ok) {
+      $('ok').hidden = true;
+      if (!raw.trim()) { $('err').hidden = true; return; }
+      $('err').hidden = false; $('err').textContent = '⚠ ' + (r.error || '无法解析');
+      return;
+    }
+    $('err').hidden = true; $('ok').hidden = false;
+
+    var b = r.breakdown, m = r.meta;
+    $('secs').textContent = b.totalSeconds >= 100 ? fmtInt(Math.round(b.totalSeconds)) : (Math.round(b.totalSeconds * 1000) / 1000);
+    $('clock').textContent = b.humanClock;
+    $('human').innerHTML = '≈ <b>' + r.human + '</b>';
+
+    var tiles = [
+      ['毫秒', fmtInt(Math.round(r.ms))],
+      ['时钟', b.hhmmss],
+      ['英文', b.en],
+      ['ISO 8601', b.iso],
+      ['中文口径', r.human],
+      ['帧 @30fps', fmtInt(m.frames30)],
+      ['帧 @60fps', fmtInt(m.frames60)],
+      ['心跳', fmtInt(m.heartbeats) + ' 次'],
+      ['英文可读词', fmtInt(m.readWords) + ' 词'],
+      ['番茄钟', m.pomodoros + ' 个'],
+      ['分钟', (Math.round(r.ms / 60000 * 100) / 100)],
+      ['天', (Math.round(r.ms / 86400000 * 1000) / 1000)]
+    ];
+    $('tiles').innerHTML = tiles.map(function (t) {
+      var cls = t[1].length > 14 ? 'v small' : 'v';
+      return '<div class="tile"><div class="k">' + t[0] + '</div><div class="' + cls + '">' + t[1] + '</div></div>';
+    }).join('');
+
+    // 进度条：与几个常见参照对比
+    var refs = [['1 分钟', 60], ['1 小时', 3600], ['1 天', 86400], ['1 周', 604800]];
+    var max = Math.max(r.ms / 1000, 3600);
+    $('bars').innerHTML = '<div class="muted" style="margin-bottom:2px">这条时长相当于…</div>' + refs.map(function (rf) {
+      var pct = Math.min(100, (r.ms / 1000) / rf[1] * 100);
+      return '<div class="bar-row"><span>' + rf[0] + '</span><div class="bar-track"><div class="bar-fill" style="width:' + pct.toFixed(1) + '%"></div></div><span class="num">' + (Math.round(pct * 10) / 10) + '%</span></div>';
+    }).join('');
+
+    $('parts').innerHTML = r.parts.map(function (p) {
+      return '<span class="part">' + esc(p.raw) + ' → <em>' + window.DurationPeek.humanize(p.ms) + '</em></span>';
+    }).join('');
+
+    var sc = friendlyScale(r.ms / 1000);
+    var ratio = Math.min(100, (r.ms / 1000) / sc[0] * 100);
+    $('tlfill').style.width = ratio.toFixed(1) + '%';
+    $('tlmid').textContent = '刻度：' + sc[1];
+    $('tlend').textContent = Math.round(ratio) + '%';
+  }
+
+  function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }
+
+  inp.addEventListener('input', render);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === '/' && document.activeElement !== inp) { e.preventDefault(); inp.focus(); }
+  });
+  inp.value = '1h30m';
+  render();
+})();
+</script>
+</body>
+</html>
