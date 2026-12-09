@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>网段尺 · cidr-calc</title>
+<style>
+  :root {
+    --bg: #0b1017; --panel: #141b24; --panel2: #1a232e; --line: #29343f;
+    --fg: #e6edf3; --dim: #8b98a5; --accent: #4cc2ff; --ok: #3fb950; --warn: #d29922; --err: #f85149;
+    --mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; color: var(--fg); min-height: 100vh; padding: 32px 18px 72px;
+    background: radial-gradient(900px 500px at 12% -10%, #13283a 0%, transparent 62%), var(--bg);
+    font: 15px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  .wrap { max-width: 920px; margin: 0 auto; }
+  h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: .5px; }
+  h1 span { color: var(--accent); }
+  .sub { color: var(--dim); margin: 0 0 22px; font-size: 14px; }
+  .inputRow { display: flex; gap: 10px; }
+  input[type=text] {
+    flex: 1; background: var(--panel); border: 1px solid var(--line); color: var(--fg);
+    border-radius: 10px; padding: 13px 16px; font: 16px/1.4 var(--mono); outline: none;
+  }
+  input[type=text]:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(76,194,255,.15); }
+  .sliderRow { display: flex; align-items: center; gap: 12px; margin: 14px 0 4px; color: var(--dim); font-size: 13px; }
+  input[type=range] { flex: 1; accent-color: var(--accent); }
+  #pfxVal { font: 600 14px var(--mono); color: var(--accent); min-width: 34px; text-align: right; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 22px; }
+  .chip { background: var(--panel2); border: 1px solid var(--line); color: var(--dim); border-radius: 999px;
+          padding: 4px 11px; font: 12px var(--mono); cursor: pointer; }
+  .chip:hover { color: var(--fg); border-color: var(--accent); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin-bottom: 14px; }
+  .kv { display: grid; grid-template-columns: 128px 1fr; gap: 8px 14px; }
+  .k { color: var(--dim); font-size: 13px; }
+  .v { font: 14px/1.5 var(--mono); word-break: break-all; }
+  .v b { color: var(--accent); }
+  .err { color: var(--err); font-size: 14px; }
+  .bits { font: 12px var(--mono); letter-spacing: 1px; }
+  .bits .net { color: var(--accent); }
+  .bits .host { color: #56636f; }
+  .tags { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tag { border-radius: 6px; padding: 2px 9px; font-size: 12px; border: 1px solid var(--line); color: var(--dim); }
+  .tag.warn { color: var(--warn); border-color: rgba(210,153,34,.4); }
+  .tag.ok { color: var(--ok); border-color: rgba(63,185,80,.4); }
+  .tag.info { color: var(--accent); border-color: rgba(76,194,255,.4); }
+  .mono { font-family: var(--mono); }
+  .hint { color: var(--dim); font-size: 12px; margin-top: 10px; }
+  .copy { cursor: pointer; border-bottom: 1px dashed #44505c; }
+  .copy:hover { color: var(--accent); }
+  footer { color: #5b6875; font-size: 12px; margin-top: 26px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>网段尺 <span>· cidr-calc</span></h1>
+  <p class="sub">输入一个 IPv4 CIDR，立刻看清网络号、广播地址、可用主机范围与子网位。点数值可复制。</p>
+
+  <div class="inputRow">
+    <input id="input" type="text" value="192.168.1.10/24" spellcheck="false" autocomplete="off" />
+  </div>
+  <div class="sliderRow">
+    <span>前缀 /</span>
+    <input id="pfx" type="range" min="0" max="32" value="24" />
+    <span id="pfxVal">24</span>
+  </div>
+  <div class="chips" id="chips"></div>
+
+  <div class="card" id="out"></div>
+
+  <div class="card">
+    <div class="k" style="margin-bottom:8px">是同一网段吗？输入另一个 IP 快速判断</div>
+    <input id="peer" type="text" placeholder="例如 192.168.1.200" spellcheck="false" autocomplete="off"
+           style="width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--fg);border-radius:8px;padding:10px 13px;font:14px var(--mono);outline:none" />
+    <div id="peerOut" class="hint"></div>
+  </div>
+
+  <footer>纯前端 · 数据不出浏览器 · 零依赖</footer>
+</div>
+
+<script src="core.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var input = $('input'), pfx = $('pfx'), pfxVal = $('pfxVal'), out = $('out'), peer = $('peer'), peerOut = $('peerOut');
+
+  var PRESETS = [
+    ['192.168.1.10/24', 24], ['10.0.0.0/8', 8], ['172.16.0.0/12', 12],
+    ['192.168.0.0/16', 16], ['10.0.0.0/30', 30], ['0.0.0.0/0', 0],
+    ['203.0.113.5/32', 32], ['100.64.0.0/10', 10]
+  ];
+  var chips = $('chips');
+  PRESETS.forEach(function (p) {
+    var b = document.createElement('button');
+    b.className = 'chip';
+    b.textContent = p[0];
+    b.onclick = function () { input.value = p[0]; pfx.value = p[1]; render(); };
+    chips.appendChild(b);
+  });
+
+  function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }
+
+  function bitsHtml(bin, prefix) {
+    var net = bin.slice(0, prefix), host = bin.slice(prefix);
+    return '<span class="bits"><span class="net">' + net + '</span><span class="host">' + (host || '·') + '</span></span>';
+  }
+
+  function copyable(text) {
+    return '<span class="copy" data-copy="' + esc(text) + '" title="点击复制">' + esc(text) + '</span>';
+  }
+
+  function render() {
+    var val = input.value.trim();
+    var r = CIDR.calc(val);
+    if (!r.ok) {
+      out.innerHTML = '<div class="err">✗ ' + esc(r.error) + '</div>';
+      peerOut.textContent = '';
+      return;
+    }
+    if (String(r.prefix) !== pfx.value) { pfx.value = r.prefix; }
+    pfxVal.textContent = r.prefix;
+
+    var rows = [];
+    rows.push(['网络地址', copyable(r.network) + '　<span class="dim" style="color:var(--dim)">' + r.cidr + '</span>']);
+    rows.push(['子网掩码', copyable(r.mask) + '　' + bitsHtml(r.maskBin, r.prefix)]);
+    rows.push(['通配掩码', copyable(r.wildcard)]);
+    rows.push(['广播地址', copyable(r.broadcast)]);
+    rows.push(['可用主机', '<b>' + r.usableLabel + '</b> 个　<span style="color:var(--dim)">' + r.firstUsable + ' ~ ' + r.lastUsable + '</span>']);
+    rows.push(['总地址数', r.totalLabel + '（2^' + (32 - r.prefix) + '）']);
+
+    var tags = [];
+    if (r.reserved) tags.push('<span class="tag info">' + esc(r.reserved) + '</span>');
+    else tags.push('<span class="tag ok">公网地址</span>');
+    if (r.prefix === 31) tags.push('<span class="tag info">/31 点对点用（RFC 3021）</span>');
+    if (r.prefix === 32) tags.push('<span class="tag info">/32 单机地址</span>');
+    if (r.isNetworkAddr) tags.push('<span class="tag warn">你输入的是网络地址，主机通常不可用</span>');
+    else if (r.isBroadcastAddr) tags.push('<span class="tag warn">你输入的是广播地址</span>');
+    else if (r.prefix < 31) tags.push('<span class="tag ok">输入的主机地址可用</span>');
+
+    var html = '<div class="kv">';
+    rows.forEach(function (row) {
+      html += '<div class="k">' + row[0] + '</div><div class="v">' + row[1] + '</div>';
+    });
+    html += '<div class="k">你的 IP 二进制</div><div class="v">' + bitsHtml(r.ipBin, r.prefix) + '</div>';
+    html += '<div class="k">判定</div><div class="v"><div class="tags">' + tags.join('') + '</div></div>';
+    html += '</div>';
+    out.innerHTML = html;
+    bindCopy();
+    renderPeer(r);
+  }
+
+  function bindCopy() {
+    Array.prototype.forEach.call(document.querySelectorAll('.copy'), function (el) {
+      el.onclick = function () {
+        var t = el.getAttribute('data-copy');
+        if (navigator.clipboard) navigator.clipboard.writeText(t);
+        var old = el.textContent;
+        el.textContent = '已复制 ✓';
+        setTimeout(function () { el.textContent = old; }, 700);
+      };
+    });
+  }
+
+  function renderPeer(r) {
+    var s = peer.value.trim();
+    if (!s) {
+      // 小惊喜：自动提示相邻网段
+      var firstInt = (function (ip) {
+        var p = ip.split('.').map(Number);
+        return ((p[0] << 24) >>> 0) + (p[1] << 16) + (p[2] << 8) + p[3];
+      })(r.network);
+      var netSize = Math.pow(2, 32 - r.prefix);
+      var next = (firstInt + netSize) >>> 0;
+      var nextIp = [(next >>> 24) & 255, (next >>> 16) & 255, (next >>> 8) & 255, next & 255].join('.');
+      peerOut.innerHTML = '留空时不判断。试试相邻网段：<span class="copy mono" data-copy="' + nextIp + '">' + nextIp + '</span>';
+      bindCopy();
+      return;
+    }
+    var res = CIDR.inRange(s, r.cidr);
+    if (res === null) { peerOut.innerHTML = '<span style="color:var(--err)">这个 IP 格式不对</span>'; return; }
+    peerOut.innerHTML = res
+      ? '<span style="color:var(--ok)">✓ ' + esc(s) + ' 属于 ' + r.cidr + '</span>'
+      : '<span style="color:var(--warn)">✗ ' + esc(s) + ' 不在 ' + r.cidr + ' 内</span>';
+  }
+
+  input.addEventListener('input', render);
+  peer.addEventListener('input', render);
+  pfx.addEventListener('input', function () {
+    // 拖动滑块：保持 IP，改前缀
+    var ipPart = input.value.split('/')[0].trim() || '192.168.1.10';
+    input.value = ipPart + '/' + pfx.value;
+    render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
