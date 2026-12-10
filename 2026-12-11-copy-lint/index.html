@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>文案避雷针 · copy-lint</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --panel2: #1e222b; --line: #2a2f3a;
+    --text: #e7e9ee; --dim: #8b93a3; --red: #ff5c6c; --yellow: #f5b942;
+    --blue: #4aa8ff; --green: #35d07f; --accent: #7c6cff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: radial-gradient(1200px 600px at 70% -10%, #1a1d2b 0%, var(--bg) 60%);
+    color: var(--text); font-family: -apple-system, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 28px 20px 60px; }
+  header { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; margin-bottom: 6px; }
+  h1 { font-size: 26px; margin: 0; letter-spacing: .5px; }
+  h1 .needle { color: var(--accent); }
+  .sub { color: var(--dim); font-size: 13px; margin: 4px 0 22px; line-height: 1.6; }
+  .grid { display: grid; grid-template-columns: 1fr 360px; gap: 18px; }
+  @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--dim); }
+  textarea {
+    width: 100%; min-height: 380px; border: 0; resize: vertical; padding: 16px;
+    background: var(--panel); color: var(--text); font-size: 16px; line-height: 1.9;
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", monospace; outline: none;
+  }
+  .btns { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+  button { cursor: pointer; border: 1px solid var(--line); background: var(--panel2); color: var(--text); border-radius: 9px; padding: 8px 14px; font-size: 13px; transition: .15s; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .score-box { text-align: center; padding: 20px 0 10px; }
+  .score-num { font-size: 52px; font-weight: 800; line-height: 1; letter-spacing: -1px; }
+  .score-label { color: var(--dim); font-size: 12px; margin-top: 6px; }
+  .bars { display: flex; gap: 10px; justify-content: center; padding: 8px 16px 16px; }
+  .pill { font-size: 12px; padding: 4px 10px; border-radius: 20px; background: var(--panel2); border: 1px solid var(--line); }
+  .pill b { font-weight: 700; }
+  .cat-list { padding: 0 16px 16px; }
+  .cat-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 13px; color: var(--dim); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .findings { margin-top: 18px; }
+  .finding { display: flex; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); align-items: flex-start; }
+  .finding:last-child { border-bottom: 0; }
+  .badge { flex: none; font-size: 11px; padding: 2px 8px; border-radius: 6px; font-weight: 700; margin-top: 2px; }
+  .lv-red { background: rgba(255,92,108,.15); color: var(--red); }
+  .lv-yellow { background: rgba(245,185,66,.15); color: var(--yellow); }
+  .lv-blue { background: rgba(74,168,255,.15); color: var(--blue); }
+  .f-word { font-weight: 700; }
+  .f-tip { color: var(--dim); font-size: 13px; line-height: 1.6; margin-top: 3px; }
+  .f-cat { color: var(--dim); font-size: 12px; }
+  .empty { text-align: center; color: var(--dim); padding: 40px 16px; font-size: 14px; line-height: 1.9; }
+  .highlight { padding: 16px; font-size: 15px; line-height: 2.1; white-space: pre-wrap; word-break: break-word; }
+  .hl-red { background: rgba(255,92,108,.22); border-bottom: 2px solid var(--red); border-radius: 3px; }
+  .hl-yellow { background: rgba(245,185,66,.18); border-bottom: 2px solid var(--yellow); border-radius: 3px; }
+  .hl-blue { background: rgba(74,168,255,.14); border-bottom: 2px dotted var(--blue); border-radius: 3px; }
+  .f-word-s { font-weight: 700; }
+  .tabs { display: flex; gap: 4px; }
+  .tab { padding: 5px 12px; font-size: 12px; border-radius: 7px; cursor: pointer; color: var(--dim); border: 1px solid transparent; }
+  .tab.active { background: var(--panel2); color: var(--text); border-color: var(--line); }
+  .hidden { display: none !important; }
+  .toolbar-right { display: flex; gap: 8px; align-items: center; }
+  .ok-banner { color: var(--green); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>文案避雷针 <span class="needle">·</span> copy-lint</h1>
+  </header>
+  <p class="sub">粘贴一段中文文案（商品标题 / 广告语 / 公众号开头 / 产品介绍），边打字边体检：广告法绝对化用语、医疗承诺、互联网黑话、冗余搭配、中英混排空格与标点。内容全程留在本机浏览器，不上传。</p>
+
+  <div class="grid">
+    <div>
+      <div class="panel">
+        <div class="panel-head">
+          <span>原文 / 起草区</span>
+          <span class="toolbar-right">
+            <span id="charCount" style="color:var(--dim)">0 字</span>
+          </span>
+        </div>
+        <textarea id="input" placeholder="在这里输入文案，例如：&#10;全国首家顶级团队，为你一站式赋能。&#10;产品保证见效，立省100元！"></textarea>
+        <div class="btns">
+          <button class="primary" id="sampleBtn">填入示例</button>
+          <button id="clearBtn">清空</button>
+          <button id="demoBtn">来一次「翻车&rarr;修复」演示</button>
+        </div>
+      </div>
+
+      <div class="panel findings" id="previewPanel">
+        <div class="panel-head">
+          <span>高亮预览</span>
+          <span class="tabs" id="tabs">
+            <span class="tab active" data-view="preview">高亮</span>
+            <span class="tab" data-view="list">问题清单</span>
+          </span>
+        </div>
+        <div id="previewBody" class="highlight"><div class="empty">左侧输入后，这里实时标出问题位置。</div></div>
+        <div id="listBody" class="hidden"></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="panel">
+        <div class="score-box">
+          <div class="score-num" id="scoreNum">--</div>
+          <div class="score-label" id="scoreLabel">文案健康分</div>
+        </div>
+        <div class="bars" id="bars"></div>
+        <div class="cat-list" id="catList"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="lint-core.js"></script>
+<script>
+(function () {
+  const input = document.getElementById('input');
+  const previewBody = document.getElementById('previewBody');
+  const listBody = document.getElementById('listBody');
+  const scoreNum = document.getElementById('scoreNum');
+  const scoreLabel = document.getElementById('scoreLabel');
+  const bars = document.getElementById('bars');
+  const catList = document.getElementById('catList');
+  const charCount = document.getElementById('charCount');
+
+  const LEVEL_META = {
+    red: { name: '红线', color: 'var(--red)' },
+    yellow: { name: '建议', color: 'var(--yellow)' },
+    blue: { name: '格式', color: 'var(--blue)' }
+  };
+
+  let currentView = 'preview';
+
+  function esc(s) { return s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
+
+  function buildPreview(text, findings) {
+    if (!text.trim()) return '<div class="empty">左侧输入后，这里实时标出问题位置。</div>';
+    // 把 findings 按区间处理，重叠时以先出现者为准
+    const marks = findings.slice().sort((a, b) => a.index - b.index || b.len - a.len);
+    let html = '', cursor = 0;
+    marks.forEach(f => {
+      if (f.index < cursor) return; // 跳过重叠
+      const seg = esc(text.slice(cursor, f.index));
+      const word = esc(text.slice(f.index, f.index + f.len));
+      html += seg + '<span class="hl-' + f.level + '" title="' + esc(f.cat) + '：' + esc(f.tip) + '">' + word + '</span>';
+      cursor = f.index + f.len;
+    });
+    html += esc(text.slice(cursor));
+    return html;
+  }
+
+  function buildList(findings) {
+    if (!findings.length) return '<div class="empty ok-banner">🎉 没有发现问题，文案很干净！</div>';
+    return findings.map(f =>
+      '<div class="finding">' +
+        '<span class="badge lv-' + f.level + '">' + LEVEL_META[f.level].name + '</span>' +
+        '<div>' +
+          '<div><span class="f-word">' + esc(f.word) + '</span> <span class="f-cat">· ' + esc(f.cat) + ' · 第 ' + (f.index + 1) + ' 字</span></div>' +
+          '<div class="f-tip">' + esc(f.tip) + '</div>' +
+        '</div>' +
+      '</div>'
+    ).join('');
+  }
+
+  function scoreColor(s) {
+    if (s >= 85) return 'var(--green)';
+    if (s >= 60) return 'var(--yellow)';
+    return 'var(--red)';
+  }
+
+  function render() {
+    const text = input.value;
+    charCount.textContent = text.replace(/\s/g, '').length + ' 字';
+    const r = window.CopyLint.analyze(text);
+
+    scoreNum.textContent = text.trim() ? r.score : '--';
+    scoreNum.style.color = text.trim() ? scoreColor(r.score) : 'var(--dim)';
+    scoreLabel.textContent = text.trim()
+      ? (r.score >= 85 ? '健康分 · 可以发布' : r.score >= 60 ? '健康分 · 建议再改改' : '健康分 · 有风险词')
+      : '文案健康分';
+
+    // 三色统计条
+    bars.innerHTML =
+      '<span class="pill"><span class="dot" style="background:var(--red);display:inline-block;margin-right:5px"></span>红线 <b>' + r.stats.red + '</b></span>' +
+      '<span class="pill"><span class="dot" style="background:var(--yellow);display:inline-block;margin-right:5px"></span>建议 <b>' + r.stats.yellow + '</b></span>' +
+      '<span class="pill"><span class="dot" style="background:var(--blue);display:inline-block;margin-right:5px"></span>格式 <b>' + r.stats.blue + '</b></span>';
+
+    // 分类计数
+    const cats = Object.keys(r.stats.byCat);
+    if (!cats.length) {
+      catList.innerHTML = '<div class="cat-row" style="justify-content:center;color:var(--green)">暂无命中</div>';
+    } else {
+      catList.innerHTML = cats.map(c =>
+        '<div class="cat-row"><span class="dot" style="background:var(--accent)"></span>' +
+        '<span style="flex:1">' + c + '</span><b style="color:var(--text)">' + r.stats.byCat[c] + '</b></div>'
+      ).join('');
+    }
+
+    if (currentView === 'preview') {
+      previewBody.innerHTML = buildPreview(text, r.findings);
+    } else {
+      listBody.innerHTML = buildList(r.findings);
+    }
+  }
+
+  // tabs
+  document.getElementById('tabs').addEventListener('click', e => {
+    const tab = e.target.closest('.tab');
+    if (!tab) return;
+    currentView = tab.dataset.view;
+    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t === tab));
+    previewBody.classList.toggle('hidden', currentView !== 'preview');
+    listBody.classList.toggle('hidden', currentView !== 'list');
+    render();
+  });
+
+  const SAMPLE = '全国首家顶级团队，为你一站式赋能。\n产品保证见效，立省100元！\n我们涉及到很多领域，绝对值得信赖。';
+  document.getElementById('sampleBtn').onclick = () => { input.value = SAMPLE; render(); };
+  document.getElementById('clearBtn').onclick = () => { input.value = ''; render(); input.focus(); };
+
+  // 「翻车 → 修复」演示
+  const DEMO_BAD = '全国首家顶级团队，为你赋能。免费试用，立省100元!我们涉及到很多领域，保证见效。';
+  const DEMO_GOOD = '专注行业多年的团队，一站式为你完成所需。可免费试用，立省 100 元！我们覆盖多个应用领域，效果在实测中反馈良好。';
+  document.getElementById('demoBtn').onclick = () => {
+    input.value = DEMO_BAD; render();
+    let t = 0;
+    const step = () => {
+      input.value = DEMO_GOOD; render();
+      scoreNum.animate([{ transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: 400 });
+    };
+    clearTimeout(t);
+    t = setTimeout(step, 900);
+  };
+
+  input.addEventListener('input', render);
+  render();
+})();
+</script>
+</body>
+</html>
