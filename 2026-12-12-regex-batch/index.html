@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>改名车间 · Regex Rename</title>
+<style>
+  :root{
+    --bg:#0e1116; --panel:#161b23; --line:#28303c; --txt:#e6edf3; --dim:#8b98a8;
+    --accent:#7ee787; --warn:#ffb86b; --bad:#ff6b6b; --blue:#79c0ff;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  header{padding:18px 22px 12px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+  h1{font-size:18px;margin:0;letter-spacing:.5px}
+  header .sub{color:var(--dim);font-size:12.5px}
+  main{display:grid;grid-template-columns:minmax(280px,360px) 1fr;gap:16px;padding:16px 22px 40px;align-items:start}
+  @media (max-width:880px){main{grid-template-columns:1fr}}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+  .panel h2{font-size:13px;margin:0 0 10px;color:var(--dim);font-weight:600;letter-spacing:.6px;text-transform:uppercase}
+  label{display:block;font-size:12px;color:var(--dim);margin:10px 0 4px}
+  input[type=text],textarea,select{width:100%;background:#0b0f14;border:1px solid var(--line);border-radius:6px;color:var(--txt);padding:7px 9px;font-family:var(--mono);font-size:12.5px;outline:none}
+  input[type=text]:focus,textarea:focus,select:focus{border-color:#3d6b4a}
+  textarea{resize:vertical;min-height:110px}
+  .row{display:flex;gap:8px}
+  .row > *{flex:1;min-width:0}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .chip{background:#1d242e;border:1px solid var(--line);border-radius:20px;padding:3px 10px;font-size:11.5px;cursor:pointer;color:var(--blue);font-family:var(--mono)}
+  .chip:hover{background:#243040}
+  .split{border-top:1px dashed var(--line);margin:14px 0 0;padding-top:4px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:12.5px}
+  th{text-align:left;color:var(--dim);font-weight:500;font-size:11.5px;padding:6px 8px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel)}
+  td{padding:5px 8px;border-bottom:1px solid #1d232c;vertical-align:top;word-break:break-all}
+  tr:hover td{background:#1a2029}
+  .after{color:var(--accent)}
+  .same td.after{color:var(--dim)}
+  .conflict td{background:rgba(255,107,107,.10)}
+  .tag{display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:4px;margin-left:6px;font-family:inherit}
+  .tag.bad{background:rgba(255,107,107,.18);color:var(--bad)}
+  .tag.warn{background:rgba(255,184,107,.16);color:var(--warn)}
+  .stats{display:flex;gap:16px;font-size:12.5px;color:var(--dim);margin-bottom:10px;flex-wrap:wrap}
+  .stats b{color:var(--txt)}
+  .stats .ok b{color:var(--accent)}
+  .stats .bad b{color:var(--bad)}
+  .scroll{max-height:56vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
+  .out{white-space:pre;background:#0b0f14;border:1px solid var(--line);border-radius:8px;padding:10px;font-family:var(--mono);font-size:12px;max-height:220px;overflow:auto;margin-top:8px}
+  .err{color:var(--bad);font-size:12.5px;margin-top:8px;min-height:18px}
+  .hint{color:var(--dim);font-size:11.5px;margin-top:6px}
+  .toggle{display:flex;align-items:center;gap:7px;margin-top:12px;font-size:12.5px;color:var(--dim);cursor:pointer}
+  .toggle input{accent-color:#3fb950}
+  button{background:#238636;border:0;color:#fff;padding:7px 14px;border-radius:6px;cursor:pointer;font-size:12.5px}
+  button.ghost{background:#21262d;border:1px solid var(--line);color:var(--txt)}
+  button:active{transform:translateY(1px)}
+  .flash{animation:flash .8s ease}
+  @keyframes flash{from{background:rgba(126,231,135,.25)}to{background:transparent}}
+</style>
+</head>
+<body>
+<header>
+  <h1>🛠 改名车间 <span style="color:var(--dim);font-weight:400;font-size:13px">Regex Rename</span></h1>
+  <span class="sub">粘贴文件名 → 写规则 → 逐行预览 → 复制命令。文件不出浏览器。</span>
+</header>
+<main>
+  <section class="panel">
+    <h2>① 文件名列表</h2>
+    <textarea id="files" spellcheck="false"></textarea>
+    <div class="hint">一行一个（完整路径也行，只改文件名部分）。<button class="ghost" id="sample" style="float:right;padding:2px 8px;font-size:11.5px">载入示例</button></div>
+
+    <div class="split"></div>
+    <h2 style="margin-top:12px">② 规则</h2>
+
+    <label>匹配正则（留空 = 只做前后缀/序号/大小写）</label>
+    <input type="text" id="pat" spellcheck="false" placeholder="例如  IMG_(\d+)\s*">
+    <div class="chips">
+      <span class="chip" data-pat="\s+">空白 \s+</span>
+      <span class="chip" data-pat="^\d+[-_]\s*">开头编号</span>
+      <span class="chip" data-pat="\.[a-zA-Z0-9]+$">尾部扩展名</span>
+      <span class="chip" data-pat="(\d+)">数字分组</span>
+      <span class="chip" data-pat="(?i)copy">Copy 忽略大小写</span>
+    </div>
+
+    <label>替换为（支持 $1 分组、$& 整体）</label>
+    <input type="text" id="rep" spellcheck="false" placeholder="例如  photo-$1">
+    <div class="err" id="err"></div>
+
+    <div class="grid2">
+      <div><label>前缀</label><input type="text" id="prefix" spellcheck="false"></div>
+      <div><label>后缀</label><input type="text" id="suffix" spellcheck="false"></div>
+    </div>
+
+    <label class="toggle"><input type="checkbox" id="onlyMatch"> 只改匹配到的文件（推荐）</label>
+
+    <div class="split"></div>
+    <label>序号（追加在最前）</label>
+    <div class="grid2" style="grid-template-columns:auto auto auto auto 1fr;align-items:end">
+      <label class="toggle" style="margin:0"><input type="checkbox" id="numOn"> 启用</label>
+      <div><label style="margin:0 0 2px">起始</label><input type="text" id="numStart" value="1"></div>
+      <div><label style="margin:0 0 2px">步长</label><input type="text" id="numStep" value="1"></div>
+      <div><label style="margin:0 0 2px">补零</label><input type="text" id="numPad" value="2"></div>
+      <div><label style="margin:0 0 2px">分隔符</label><input type="text" id="numSep" value="_"></div>
+    </div>
+
+    <div class="grid2">
+      <div><label>大小写</label>
+        <select id="case"><option value="none">保持</option><option value="lower">全小写</option><option value="upper">全大写</option><option value="title">首字母大写</option></select>
+      </div>
+      <div><label>扩展名</label>
+        <select id="ext"><option value="keep">保持</option><option value="lower">小写</option><option value="upper">大写</option></select>
+      </div>
+    </div>
+    <label>空格处理</label>
+    <select id="spaces">
+      <option value="none">保持</option>
+      <option value="dash">转成横线 -</option>
+      <option value="underscore">转成下划线 _</option>
+      <option value="remove">直接删掉</option>
+    </select>
+  </section>
+
+  <section class="panel">
+    <h2>③ 预览</h2>
+    <div class="stats" id="stats"></div>
+    <div class="scroll">
+      <table>
+        <thead><tr><th style="width:34px">#</th><th>原名</th><th>新名</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+
+    <h2 style="margin-top:18px">④ 导出命令</h2>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <select id="shell" style="width:auto"><option value="bash">Bash / macOS (mv)</option><option value="win">Windows CMD (ren)</option></select>
+      <button id="copy">复制命令</button>
+      <span class="hint" id="copyTip" style="margin:0"></span>
+    </div>
+    <div class="out" id="out"></div>
+    <div class="hint">⚠️ 预览与命令均在本地生成，本工具不会改动你的文件。开关文件名冲突会在表格中红标。</div>
+  </section>
+</main>
+
+<script src="core.js"></script>
+<script>
+(function () {
+  'use strict';
+  var C = window.RenameCore;
+  var $ = function (id) { return document.getElementById(id); };
+
+  var SAMPLE = [
+    'IMG_2023 Shot 01.JPG',
+    'IMG_2023 Shot 02.JPG',
+    'IMG_2023 Shot 03.JPG',
+    'Screenshot 2023-08-01 at 10.20.30.png',
+    'README copy.md',
+    'my  notes.txt'
+  ];
+
+  function opts() {
+    return {
+      matchPattern: $('pat').value,
+      matchFlags: 'g',
+      replaceText: $('rep').value,
+      prefix: $('prefix').value,
+      suffix: $('suffix').value,
+      onlyRegexChanging: $('onlyMatch').checked,
+      numbering: {
+        enabled: $('numOn').checked,
+        start: $('numStart').value,
+        step: $('numStep').value,
+        pad: $('numPad').value,
+        sep: $('numSep').value
+      },
+      caseMode: $('case').value,
+      extMode: $('ext').value,
+      spaces: $('spaces').value
+    };
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  var lastRows = [];
+
+  function render() {
+    var files = C.parseText($('files').value);
+    var res = C.plan(files, opts());
+    var tb = $('tbody');
+    var err = $('err');
+    if (res.error) {
+      err.textContent = '✗ ' + res.error;
+      tb.innerHTML = '';
+      $('stats').innerHTML = '';
+      $('out').textContent = '';
+      return;
+    }
+    err.textContent = '';
+    var rows = res.rows;
+    lastRows = rows;
+
+    var conflicts = 0;
+    var html = rows.map(function (r, i) {
+      var cls = [];
+      if (r.before === r.after) cls.push('same');
+      if (r.conflict) { cls.push('conflict'); conflicts++; }
+      var tags = r.issues.map(function (t) {
+        var k = (t === '重名冲突' || t === '含非法字符' || t === 'Windows 保留名') ? 'bad' : 'warn';
+        return '<span class="tag ' + k + '">' + esc(t) + '</span>';
+      }).join('');
+      return '<tr class="' + cls.join(' ') + '"><td style="color:var(--dim)">' + (i + 1) + '</td><td>' + esc(r.before) + '</td><td class="after">' + esc(r.after) + tags + '</td></tr>';
+    }).join('');
+    tb.innerHTML = html || '<tr><td colspan="3" style="color:var(--dim);padding:18px">左边粘贴几个文件名试试</td></tr>';
+
+    var uniq = Math.max(0, conflicts);
+    $('stats').innerHTML =
+      '<span>共 <b>' + res.total + '</b> 个</span>' +
+      '<span class="ok">将改名 <b>' + res.changed + '</b></span>' +
+      '<span>不变 <b>' + (res.total - res.changed) + '</b></span>' +
+      (uniq ? '<span class="bad">重名冲突 <b>' + uniq + '</b></span>' : '');
+
+    $('out').textContent = C.commands(rows, $('shell').value);
+  }
+
+  // 事件绑定
+  ['files', 'pat', 'rep', 'prefix', 'suffix', 'numStart', 'numStep', 'numPad', 'numSep',
+   'case', 'ext', 'spaces', 'onlyMatch', 'numOn', 'shell'].forEach(function (id) {
+    $(id).addEventListener('input', render);
+    $(id).addEventListener('change', render);
+  });
+
+  document.querySelectorAll('.chip').forEach(function (c) {
+    c.addEventListener('click', function () {
+      $('pat').value = c.getAttribute('data-pat');
+      render();
+    });
+  });
+
+  $('sample').addEventListener('click', function () {
+    $('files').value = SAMPLE.join('\n');
+    $('pat').value = 'IMG_2023 Shot\\s*';
+    $('rep').value = 'trip-';
+    $('numOn').checked = false;
+    $('onlyMatch').checked = true;
+    $('ext').value = 'lower';
+    render();
+  });
+
+  $('copy').addEventListener('click', function () {
+    var text = $('out').textContent;
+    var tip = $('copyTip');
+    function done(ok) {
+      tip.textContent = ok ? '✓ 已复制 ' + text.split('\n').filter(Boolean).length + ' 行' : '✗ 复制失败，请手动选择';
+      setTimeout(function () { tip.textContent = ''; }, 2000);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
+    } else {
+      var ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      try { done(document.execCommand('copy')); } catch (e) { done(false); }
+      document.body.removeChild(ta);
+    }
+  });
+
+  // 初始示例
+  $('files').value = SAMPLE.join('\n');
+  $('pat').value = 'IMG_2023 Shot\\s*';
+  $('rep').value = 'trip-';
+  $('onlyMatch').checked = true;
+  $('ext').value = 'lower';
+  render();
+})();
+</script>
+</body>
+</html>
