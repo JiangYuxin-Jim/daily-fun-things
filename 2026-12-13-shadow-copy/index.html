@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>影子对账 · shadow-copy</title>
+<style>
+  :root {
+    --bg: #0f1216;
+    --panel: #171c22;
+    --panel-2: #1e252d;
+    --line: #2a333d;
+    --text: #dbe3ea;
+    --dim: #8593a1;
+    --accent: #6ee7b7;
+    --accent-2: #38bdf8;
+    --bad: #f87171;
+    --warn: #fbbf24;
+    --good: #6ee7b7;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: radial-gradient(1200px 600px at 20% -10%, #1b2836 0%, var(--bg) 60%);
+    color: var(--text);
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    min-height: 100vh;
+    padding: 28px 20px 60px;
+  }
+  header { max-width: 1180px; margin: 0 auto 18px; }
+  h1 { font-size: 22px; margin: 0 0 6px; letter-spacing: .5px; }
+  h1 span { color: var(--accent); }
+  .sub { color: var(--dim); font-size: 13px; line-height: 1.7; }
+  .sub code { background: #0b0f13; padding: 1px 5px; border-radius: 4px; color: var(--accent-2); }
+
+  .grid { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .card h2 { font-size: 13px; margin: 0 0 10px; color: var(--dim); font-weight: 500; display: flex; justify-content: space-between; align-items: center; }
+  .card h2 b { color: var(--text); font-weight: 600; }
+  textarea {
+    width: 100%; min-height: 210px; resize: vertical;
+    background: #0b0f13; color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+    padding: 10px 12px; font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 13px; line-height: 1.65;
+  }
+  textarea:focus { outline: none; border-color: var(--accent-2); }
+
+  .bar { max-width: 1180px; margin: 14px auto; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  button {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 14px; font-size: 13px; cursor: pointer; transition: .15s;
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: linear-gradient(135deg, #10b981, #38bdf8); color: #04120d; border: none; font-weight: 600; }
+  button.primary:hover { filter: brightness(1.1); color: #04120d; }
+  .spacer { flex: 1; }
+  label.thr { font-size: 12px; color: var(--dim); display: flex; align-items: center; gap: 8px; }
+  input[type=range] { accent-color: var(--accent); width: 120px; }
+
+  .summary { max-width: 1180px; margin: 0 auto 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+  .verdict { font-size: 17px; font-weight: 600; margin-bottom: 10px; display: flex; align-items: center; gap: 10px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .lvl-clean .dot, .lvl-good .dot { background: var(--good); box-shadow: 0 0 10px var(--good); }
+  .lvl-warn .dot { background: var(--warn); box-shadow: 0 0 10px var(--warn); }
+  .lvl-bad .dot { background: var(--bad); box-shadow: 0 0 10px var(--bad); }
+  .lvl-clean .verdict, .lvl-good .verdict { color: var(--good); }
+  .lvl-warn .verdict { color: var(--warn); }
+  .lvl-bad .verdict { color: var(--bad); }
+
+  .stats { display: flex; flex-wrap: wrap; gap: 22px; font-size: 13px; color: var(--dim); }
+  .stats b { color: var(--text); font-family: ui-monospace, monospace; font-size: 15px; }
+
+  .results { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 860px) { .results { grid-template-columns: 1fr; } }
+  .full { grid-column: 1 / -1; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--dim); font-weight: 500; font-size: 12px; }
+  td.num { text-align: right; font-family: ui-monospace, monospace; }
+  .pos { color: var(--good); }
+  .neg { color: var(--bad); }
+  .empty { color: var(--dim); font-size: 13px; padding: 8px 0; }
+  .tag { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--panel-2); color: var(--dim); margin-left: 6px; }
+
+  .partner { background: #0b0f13; border: 1px dashed #3a4653; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; font-size: 13px; font-family: ui-monospace, monospace; }
+  .partner .eq { color: var(--accent); }
+  pre.report { background: #0b0f13; border: 1px solid var(--line); border-radius: 8px; padding: 12px; font-size: 12.5px; line-height: 1.6; overflow-x: auto; white-space: pre-wrap; margin: 0; }
+  footer { max-width: 1180px; margin: 26px auto 0; color: #5b6773; font-size: 12px; line-height: 1.8; }
+</style>
+</head>
+<body>
+<header>
+  <h1>影子对账 <span>· shadow-copy</span></h1>
+  <div class="sub">
+    两边各贴一份名单+金额，自动找出：谁少给了、谁多给了、谁金额对不上、谁的名字打错了。
+    格式每行一条，<code>名字,金额</code>（也支持 Tab、分号，会自动识别）。全部在本地计算，不上传任何地方。
+  </div>
+</header>
+
+<div class="grid">
+  <div class="card">
+    <h2><b>理论账</b> 你手上的名单 / 订单 / 应收</h2>
+    <textarea id="left" spellcheck="false">
+张伟,1200
+李娜,800
+王芳,450
+赵六,100
+欧阳娜娜,500
+孙悦,1000
+周杰,300
+吴倩,250
+郑爽,700
+冯晨,150</textarea>
+  </div>
+  <div class="card">
+    <h2><b>实际账</b> 他给你的截图 / 流水 / 回款</h2>
+    <textarea id="right" spellcheck="false">
+张伟,1000
+李娜,800
+王芳,450
+钱七,300
+欧阳娜,500
+孙悦,1000
+周杰,300
+吴倩,250
+郑爽,700
+冯晨,150</textarea>
+  </div>
+</div>
+
+<div class="bar">
+  <button class="primary" id="run">开始对账</button>
+  <label class="thr">名字容错 <input type="range" id="thr" min="40" max="100" value="60"><span id="thrVal">0.60</span></label>
+  <div class="spacer"></div>
+  <button id="copyReport">复制对账报告</button>
+  <button id="demo">换一组演示</button>
+  <button id="clear">清空</button>
+</div>
+
+<div class="summary" id="summary">
+  <div class="verdict"></div>
+  <div class="stats"></div>
+</div>
+
+<div class="results" id="results">
+  <div class="card"><h2><b>金额不符</b></h2><div id="diffs"></div></div>
+  <div class="card"><h2><b>差额互助会</b> <span class="tag">这些人凑一起刚好抵平</span></h2><div id="partners"></div></div>
+  <div class="card"><h2><b>对方少给了</b></h2><div id="missing"></div></div>
+  <div class="card"><h2><b>对方多出 / 莫名到账</b></h2><div id="extra"></div></div>
+  <div class="card full"><h2><b>对账报告</b> <span class="tag">可直接粘进群里 / PR</span></h2><pre class="report" id="report"></pre></div>
+</div>
+
+<footer>
+  影子对账 · 每日小作品 Day 44 &nbsp;|&nbsp; 零依赖纯前端，数据不出浏览器 &nbsp;|&nbsp;
+  名字相似度按「双字组 + Sorensen-Dice」计算，中文英文都能用；把容错滑到最低就只做完全匹配。
+</footer>
+
+<script src="core.js"></script>
+<script>
+(function () {
+  var S = window.ShadowCopy;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function fmt(n) { return S.money(n); }
+  function signed(n) { return S.signed(n); }
+
+  function table(headers, rows) {
+    if (!rows.length) return '<div class="empty">没有 · 这块是干净的</div>';
+    var h = '<table><thead><tr>' + headers.map(function (x) { return '<th>' + x + '</th>'; }).join('') + '</tr></thead><tbody>';
+    h += rows.join('');
+    return h + '</tbody></table>';
+  }
+
+  function render() {
+    var thr = parseInt($('thr').value, 10) / 100;
+    $('thrVal').textContent = thr.toFixed(2);
+    var res = S.reconcile($('left').value, $('right').value, { threshold: thr });
+
+    var sum = $('summary');
+    sum.className = 'summary lvl-' + res.verdict.level;
+    sum.querySelector('.verdict').innerHTML = '<span class="dot"></span>' + res.verdict.text;
+    sum.querySelector('.stats').innerHTML =
+      '<div>理论账 <b>' + fmt(res.leftStats.sum) + '</b><br>' + res.leftStats.count + ' 条</div>' +
+      '<div>实际账 <b>' + fmt(res.rightStats.sum) + '</b><br>' + res.rightStats.count + ' 条</div>' +
+      '<div>差额 <b class="' + (res.gap > 0 ? 'pos' : res.gap < 0 ? 'neg' : '') + '">' + signed(res.gap) + '</b><br>' + (res.gap > 0 ? '对方多给' : res.gap < 0 ? '对方少给' : '合计对平') + '</div>' +
+      '<div>匹配 <b>' + res.pairs.length + '</b><br>' + res.pairs.filter(function (p) { return !p.exact; }).length + ' 条靠名字容错</div>' +
+      (res.partners.length ? '<div>互助会 <b class="pos">' + res.partners.length + '</b><br>组刚好抵平</div>' : '');
+
+    $('diffs').innerHTML = table(['名字', '理论', '实际', '差额'], res.diffPairs.map(function (p) {
+      var d = S.round2(p.right.amount - p.left.amount);
+      return '<tr><td>' + esc(p.right.key) + (p.exact ? '' : '<span class="tag">' + p.left.key + '</span>') + '</td>' +
+        '<td class="num">' + fmt(p.left.amount) + '</td><td class="num">' + fmt(p.right.amount) + '</td>' +
+        '<td class="num ' + (d > 0 ? 'pos' : 'neg') + '">' + signed(d) + '</td></tr>';
+    }));
+
+    $('missing').innerHTML = table(['名字', '应收'], res.missing.map(function (m) {
+      return '<tr><td>' + esc(m.key) + '</td><td class="num">' + fmt(m.amount) + '</td></tr>';
+    }));
+
+    $('extra').innerHTML = table(['名字', '到账'], res.extra.map(function (e) {
+      return '<tr><td>' + esc(e.key) + '</td><td class="num">' + fmt(e.amount) + '</td></tr>';
+    }));
+
+    $('partners').innerHTML = res.partners.length
+      ? res.partners.map(function (grp) {
+          return '<div class="partner">' + grp.map(function (x) {
+            return esc(x.key) + ' <span class="' + (x.d > 0 ? 'pos' : 'neg') + '">' + signed(x.d) + '</span>';
+          }).join(' &nbsp;+&nbsp; ') + ' &nbsp;<span class="eq">= 0</span></div>';
+        }).join('')
+      : '<div class="empty">没有发现「互抵」组合 · 缺口是实打实的</div>';
+
+    var rep = S.report(res);
+    if (res.dupLeft.length || res.dupRight.length || res.errors.length) {
+      // 报告里已经包含重名与格式问题
+    }
+    $('report').textContent = rep;
+    window.__lastReport = rep;
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
+  }
+
+  var demos = [
+    {
+      left: '张伟,1200\n李娜,800\n王芳,450\n赵六,100\n欧阳娜娜,500\n孙悦,1000\n周杰,300\n吴倩,250\n郑爽,700\n冯晨,150',
+      right: '张伟,1000\n李娜,800\n王芳,450\n钱七,300\n欧阳娜,500\n孙悦,1000\n周杰,300\n吴倩,250\n郑爽,700\n冯晨,150'
+    },
+    {
+      left: '苹果 5,12.5\n香蕉 3,8\n牛奶 2,6.8\n面包 1,9.9\n咖啡 4,15',
+      right: '苹果 5,12.5\n香蕉 3,8\n牛奶 2,6.8\n面包 1,9.9\n咖啡 4,15'
+    },
+    {
+      left: 'app-server,3000\nweb-front,1500\ndb-primary,2200\ncache,500\nmq,800',
+      right: 'app-server,3000\nweb_front,1500\ndb-primary,2000\ncache,500\nmq,800'
+    }
+  ];
+  var demoIdx = 0;
+
+  $('run').addEventListener('click', render);
+  $('thr').addEventListener('input', render);
+  ['left', 'right'].forEach(function (id) {
+    $(id).addEventListener('input', function () { /* 实时对账，输入即算 */ render(); });
+  });
+  $('copyReport').addEventListener('click', function () {
+    var txt = window.__lastReport || '';
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(function () {
+        $('copyReport').textContent = '已复制 ✓';
+        setTimeout(function () { $('copyReport').textContent = '复制对账报告'; }, 1400);
+      });
+    }
+  });
+  $('demo').addEventListener('click', function () {
+    demoIdx = (demoIdx + 1) % demos.length;
+    $('left').value = demos[demoIdx].left;
+    $('right').value = demos[demoIdx].right;
+    render();
+  });
+  $('clear').addEventListener('click', function () { $('left').value = ''; $('right').value = ''; render(); });
+
+  render();
+})();
+</script>
+</body>
+</html>

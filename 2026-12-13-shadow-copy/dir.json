@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-13",
+  "day": 44,
+  "name": "影子对账",
+  "slug": "shadow-copy",
+  "desc": "两份「名字+金额」名单互相对账：找出金额不符、少给多给、名字打错，还能揪出几个人差额互抵的隐藏情况",
+  "type": "tool",
+  "stack": "HTML + CSS + Vanilla JS（core.js 零依赖，浏览器/Node 共用，可被测试）"
+}
