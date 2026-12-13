@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>表格裁缝 · Markdown 表格整理器</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#161a21; --panel2:#1d222b; --line:#2a303b;
+    --text:#e6e9ef; --dim:#8b94a3; --accent:#7dd3a0; --accent2:#8ab4f8;
+    --warn:#ffb86b; --danger:#ff6b6b;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background:radial-gradient(1200px 600px at 10% -10%,#1b2430 0%,var(--bg) 55%);
+    color:var(--text);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    display:flex;flex-direction:column;min-height:100%;
+  }
+  header{display:flex;align-items:baseline;gap:12px;padding:16px 20px 10px;flex-wrap:wrap}
+  header h1{font-size:17px;margin:0;letter-spacing:.5px}
+  header h1 span{color:var(--accent)}
+  header .sub{color:var(--dim);font-size:12px}
+  header .right{margin-left:auto;display:flex;gap:8px;align-items:center}
+  .score{font:12px var(--mono);color:var(--dim);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+  .score b{color:var(--accent2);font-weight:600}
+
+  main{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:0 20px 12px;min-height:0}
+  @media (max-width:1000px){main{grid-template-columns:1fr}}
+
+  .pane{display:flex;flex-direction:column;min-height:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .pane .bar{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap;background:var(--panel2)}
+  .pane .bar .t{font:12px var(--mono);color:var(--dim);margin-right:auto;letter-spacing:.4px}
+  button{
+    background:#232a35;color:var(--text);border:1px solid var(--line);border-radius:7px;
+    padding:5px 10px;font-size:12px;cursor:pointer;transition:.15s;font-family:inherit;
+  }
+  button:hover{background:#2c3542;border-color:#3b4552}
+  button.primary{background:#1f3a2e;border-color:#2f5a45;color:var(--accent)}
+  button.primary:hover{background:#264a3a}
+  button.on{background:#26374d;border-color:#3b5c85;color:var(--accent2)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+
+  textarea{
+    flex:1;width:100%;border:0;outline:0;resize:none;background:transparent;color:var(--text);
+    font:13px/1.65 var(--mono);padding:12px;min-height:220px;tab-size:2;
+  }
+  #out{white-space:pre;overflow:auto;padding:12px;font:13px/1.65 var(--mono);flex:1;tab-size:2}
+  #out .pad{color:#2f3a47}
+  #out .sep{color:#4d5a6b}
+  #out .esc{color:var(--warn)}
+
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;padding:10px;border-top:1px solid var(--line);background:var(--panel2)}
+  .stat{background:#12161c;border:1px solid var(--line);border-radius:8px;padding:6px 9px}
+  .stat .k{font-size:11px;color:var(--dim)}
+  .stat .v{font:600 15px var(--mono);color:var(--accent2)}
+  .stat .v.bad{color:var(--danger)}
+  .stat .v.warn{color:var(--warn)}
+
+  #warns{max-height:96px;overflow:auto;padding:8px 12px;border-top:1px solid var(--line);font-size:12px;color:var(--dim)}
+  #warns .w{color:var(--warn)}
+  #warns .d{color:var(--danger)}
+
+  footer{padding:0 20px 14px;display:flex;gap:10px;flex-wrap:wrap;color:var(--dim);font-size:12px;align-items:center}
+  footer .hint{font-family:var(--mono)}
+  .toast{
+    position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);
+    background:#1f3a2e;color:var(--accent);border:1px solid #2f5a45;border-radius:9px;
+    padding:8px 16px;font-size:13px;opacity:0;pointer-events:none;transition:.25s;
+  }
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  details{border-top:1px solid var(--line);background:var(--panel2);padding:8px 12px;font-size:12px;color:var(--dim)}
+  summary{cursor:pointer;color:var(--dim)}
+  details .aligns{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+  <h1>表格<span>裁缝</span></h1>
+  <span class="sub">CSV / TSV / 乱糟糟的表格 → 对齐漂亮的 Markdown</span>
+  <div class="right">
+    <span class="score" id="score">—</span>
+  </div>
+</header>
+
+<main>
+  <section class="pane">
+    <div class="bar">
+      <span class="t">原始输入（可粘贴 CSV / Excel 复制 / 已有 md 表格）</span>
+      <button id="btnSample">示例</button>
+      <button id="btnClear">清空</button>
+    </div>
+    <textarea id="inp" spellcheck="false"></textarea>
+    <details>
+      <summary>列对齐（可逐列切换：左 / 中 / 右）</summary>
+      <div class="aligns" id="aligns"></div>
+    </details>
+    <div class="stats" id="stats"></div>
+    <div id="warns"></div>
+  </section>
+
+  <section class="pane">
+    <div class="bar">
+      <span class="t">Markdown 输出（实时）</span>
+      <button id="btnPad" class="on" title="用空格把每列撑成等宽">对齐填充</button>
+      <button id="btnRerender">重排对齐</button>
+      <button id="btnCopy" class="primary">复制 MD</button>
+      <button id="btnCsv">导出 CSV</button>
+      <button id="btnHtml">导出 HTML</button>
+    </div>
+    <div id="out"></div>
+  </section>
+</main>
+
+<footer>
+  <span class="hint">⌘/Ctrl+Enter 复制 · Esc 清空输入</span>
+  <span>全部在浏览器本地计算，不上传任何内容</span>
+</footer>
+<div class="toast" id="toast"></div>
+
+<script src="core.js"></script>
+<script>
+(function () {
+  var T = window.TableTailor;
+  var inp = document.getElementById('inp');
+  var out = document.getElementById('out');
+  var statsEl = document.getElementById('stats');
+  var warnsEl = document.getElementById('warns');
+  var scoreEl = document.getElementById('score');
+  var alignsEl = document.getElementById('aligns');
+  var btnPad = document.getElementById('btnPad');
+
+  var SAMPLE = [
+    '姓名,城市,金额,备注',
+    '张三,北京,"1,200",老客户',
+    '李四,"上海, 浦东",800,',
+    '王五,深圳,"说他""好""的客户",需要 | 竖线的场景',
+    '超长名字的客户,广州,12.5,短'
+  ].join('\n');
+
+  var padded = true;
+  var manualAligns = null; // 用户点过之后不再自动猜
+
+  function alignLabel(a) {
+    return a === 'right' ? '右' : a === 'center' ? '中' : '左';
+  }
+
+  function renderAlignButtons(cols, aligns) {
+    alignsEl.innerHTML = '';
+    for (var i = 0; i < cols; i++) {
+      (function (idx) {
+        var b = document.createElement('button');
+        b.textContent = (idx + 1) + ' 列 · ' + alignLabel(aligns[idx]);
+        b.title = '点击切换该列对齐';
+        b.onclick = function () {
+          var order = ['left', 'center', 'right'];
+          var cur = manualAligns ? manualAligns[idx] : aligns[idx];
+          var next = order[(order.indexOf(cur) + 1) % 3];
+          if (!manualAligns) manualAligns = aligns.slice();
+          manualAligns[idx] = next;
+          update();
+        };
+        alignsEl.appendChild(b);
+      })(i);
+    }
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  // 输出着色：把填充空格淡显、转义竖线高亮
+  function paint(md) {
+    var lines = md.split('\n');
+    var html = lines.map(function (line, li) {
+      if (li === 1) return '<span class="sep">' + escapeHtml(line) + '</span>';
+      return escapeHtml(line)
+        .replace(/(\\\\\|)/g, '<span class="esc">$1</span>');
+    }).join('\n');
+    return html;
+  }
+
+  function update() {
+    var text = inp.value;
+    if (!text.trim()) {
+      out.innerHTML = '<span class="pad">← 左边粘贴表格，这里立刻出现规整的 Markdown</span>';
+      statsEl.innerHTML = '';
+      warnsEl.innerHTML = '';
+      scoreEl.textContent = '—';
+      alignsEl.innerHTML = '';
+      return;
+    }
+    var parsed = T.parse(text);
+    var header = parsed.header, body = parsed.body;
+    if (!header.length) { return; }
+
+    var auto = T.guessAligns(header, body);
+    var aligns = manualAligns && manualAligns.length === header.length ? manualAligns : auto;
+    if (!manualAligns) manualAligns = null;
+
+    var md = T.render(header, body, { aligns: aligns, compact: !padded });
+    out.innerHTML = paint(md);
+
+    // 统计
+    var cells = header.length * (body.length + 1);
+    var maxW = 0, empties = 0;
+    [header].concat(body).forEach(function (r) {
+      r.forEach(function (c) {
+        var w = T.dispWidth(String(c === null || c === undefined ? '' : c));
+        if (w > maxW) maxW = w;
+        if (!String(c === null || c === undefined ? '' : c).trim()) empties++;
+      });
+    });
+    var bytes = new Blob([md]).size;
+
+    // 体检
+    var warns = [];
+    var seen = {};
+    var dupCols = 0;
+    header.forEach(function (h) {
+      var k = String(h).trim();
+      if (!k) return;
+      if (seen[k]) dupCols++;
+      seen[k] = true;
+    });
+    if (dupCols) warns.push(['w', dupCols + ' 个表头重名，Markdown 里不会报错但读者容易看串行']);
+    var emptyCols = [];
+    for (var i = 0; i < header.length; i++) {
+      var allEmpty = body.every(function (r) { return !String(r[i] || '').trim(); });
+      if (allEmpty && body.length) emptyCols.push(i + 1);
+    }
+    if (emptyCols.length) warns.push(['w', '第 ' + emptyCols.join('、') + ' 列整列为空，考虑删掉']);
+    var ragged = parsed.width && (header.length !== parsed.width);
+    if (ragged) warns.push(['d', '列数不齐（最宽行 ' + parsed.width + ' 列），短行已自动补空单元格']);
+    if (maxW > 40) warns.push(['w', '有单元格超过 40 个字符宽，GitHub 上会很难看，建议拆短']);
+    if (!body.length) warns.push(['w', '只有表头没有数据行']);
+    if (!warns.length) warns.push(['ok', '✓ 没发现明显问题']);
+
+    statsEl.innerHTML = [
+      ['行数', body.length, ''],
+      ['列数', header.length, ''],
+      ['最宽单元格', maxW, maxW > 40 ? 'warn' : ''],
+      ['空单元格', empties, empties > 0 ? 'warn' : ''],
+      ['MD 大小', bytes + ' B', '']
+    ].map(function (s) {
+      return '<div class="stat"><div class="k">' + s[0] + '</div><div class="v ' + s[2] + '">' + s[1] + '</div></div>';
+    }).join('');
+
+    warnsEl.innerHTML = warns.map(function (w) {
+      return '<div class="' + (w[0] === 'ok' ? '' : w[0]) + '">' + (w[0] === 'ok' ? '' : w[0] === 'd' ? '⛔ ' : '⚠️ ') + w[1] + '</div>';
+    }).join('');
+
+    scoreEl.innerHTML = '整洁度 <b>' + hygieneScore(header, body, warns) + '</b> / 100';
+    renderAlignButtons(header.length, aligns);
+  }
+
+  function hygieneScore(header, body, warns) {
+    var s = 100;
+    warns.forEach(function (w) { if (w[0] === 'd') s -= 20; if (w[0] === 'w') s -= 10; });
+    return Math.max(20, s);
+  }
+
+  function toast(msg) {
+    var t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._tid);
+    t._tid = setTimeout(function () { t.classList.remove('show'); }, 1600);
+  }
+
+  function copyText(s) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(s).then(function () { toast('已复制 Markdown'); },
+        function () { legacyCopy(s); });
+    } else legacyCopy(s);
+  }
+  function legacyCopy(s) {
+    var ta = document.createElement('textarea');
+    ta.value = s;
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); toast('已复制 Markdown'); } catch (e) { toast('复制失败，请手动选择输出区'); }
+    document.body.removeChild(ta);
+  }
+
+  function currentMD() {
+    var p = T.parse(inp.value);
+    if (!p.header.length) return '';
+    var aligns = manualAligns && manualAligns.length === p.header.length ? manualAligns : T.guessAligns(p.header, p.body);
+    return T.render(p.header, p.body, { aligns: aligns, compact: !padded });
+  }
+
+  document.getElementById('btnCopy').onclick = function () {
+    var md = currentMD();
+    if (!md) { toast('先粘贴点表格内容'); return; }
+    copyText(md);
+  };
+
+  document.getElementById('btnCsv').onclick = function () {
+    var p = T.parse(inp.value);
+    if (!p.header.length) { toast('先粘贴点表格内容'); return; }
+    download('table.csv', T.toCSV(p.header, p.body));
+  };
+
+  document.getElementById('btnHtml').onclick = function () {
+    var p = T.parse(inp.value);
+    if (!p.header.length) { toast('先粘贴点表格内容'); return; }
+    download('table.html', '<!DOCTYPE html>\n<meta charset="utf-8">\n' + T.toHTML(p.header, p.body) + '\n');
+  };
+
+  function download(name, text) {
+    var blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    toast('已下载 ' + name);
+  }
+
+  function reset() { manualAligns = null; update(); }
+
+  btnPad.onclick = function () {
+    padded = !padded;
+    btnPad.classList.toggle('on', padded);
+    btnPad.textContent = padded ? '对齐填充' : '紧凑输出';
+    update();
+  };
+
+  document.getElementById('btnRerender').onclick = function () {
+    manualAligns = null;
+    update();
+    toast('已按数字列自动右对齐重排');
+  };
+
+  document.getElementById('btnSample').onclick = function () {
+    inp.value = SAMPLE;
+    reset();
+  };
+
+  document.getElementById('btnClear').onclick = function () {
+    inp.value = '';
+    reset();
+    inp.focus();
+  };
+
+  inp.addEventListener('input', function () {
+    if (manualAligns) manualAligns = null; // 输入变化回到自动
+    update();
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); document.getElementById('btnCopy').click(); }
+    if (e.key === 'Escape' && document.activeElement === inp) { inp.value = ''; reset(); }
+  });
+
+  // 支持把文件拖进输入框
+  inp.addEventListener('dragover', function (e) { e.preventDefault(); });
+  inp.addEventListener('drop', function (e) {
+    e.preventDefault();
+    var f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!f) return;
+    var fr = new FileReader();
+    fr.onload = function () { inp.value = String(fr.result); reset(); };
+    fr.readAsText(f);
+  });
+
+  inp.value = SAMPLE;
+  update();
+})();
+</script>
+</body>
+</html>
