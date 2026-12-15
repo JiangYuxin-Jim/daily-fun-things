@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>世界杯赔率单 · betslip</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#161a21; --panel2:#1d222b; --line:#2a303b;
+    --text:#e6e9ef; --dim:#8b94a3; --accent:#7dd3a0; --accent2:#8ab4f8;
+    --warn:#ffb86b; --danger:#ff6b6b; --gold:#f0c674;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 10% -10%,#1b2430 0%,var(--bg) 55%);
+    color:var(--text);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;min-height:100%}
+  header{display:flex;align-items:baseline;gap:12px;padding:16px 20px 10px;flex-wrap:wrap}
+  header h1{font-size:17px;margin:0;letter-spacing:.5px}
+  header h1 span{color:var(--accent)}
+  header .sub{color:var(--dim);font-size:12px}
+  header .right{margin-left:auto;display:flex;gap:8px;align-items:center}
+  .badge{font:12px var(--mono);color:var(--dim);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+  .badge b{color:var(--accent2)}
+  main{padding:0 20px 16px;display:grid;grid-template-columns:340px 1fr;gap:14px}
+  @media (max-width:1000px){main{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .card .t{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);
+    background:var(--panel2);font:12px var(--mono);color:var(--dim);letter-spacing:.4px}
+  .card .t .r{margin-left:auto}
+  .pad{padding:12px}
+  label{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}
+  input,select,textarea{width:100%;background:#12161c;border:1px solid var(--line);border-radius:8px;color:var(--text);
+    padding:7px 9px;font:13px var(--mono);outline:0}
+  input:focus,select:focus{border-color:#3b5c85}
+  button{background:#232a35;color:var(--text);border:1px solid var(--line);border-radius:7px;padding:7px 12px;
+    font-size:12px;cursor:pointer;font-family:inherit;transition:.15s}
+  button:hover{background:#2c3542;border-color:#3b4552}
+  button.primary{background:#1f3a2e;border-color:#2f5a45;color:var(--accent);font-weight:600}
+  button.primary:hover{background:#264a3a}
+  button.small{padding:3px 8px;font-size:11px}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .btns{display:flex;gap:8px;margin-top:12px}
+  .btns button{flex:1}
+  .hint{font-size:11px;color:var(--dim);margin-top:8px;line-height:1.5}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px}
+  .stat{background:#12161c;border:1px solid var(--line);border-radius:8px;padding:6px 9px}
+  .stat .k{font-size:11px;color:var(--dim)}
+  .stat .v{font:600 15px var(--mono);color:var(--accent2)}
+  .stat .v.up{color:var(--accent)}
+  .stat .v.down{color:var(--danger)}
+  .stat .v.warn{color:var(--warn)}
+  .tabs{display:flex;gap:6px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--panel2);flex-wrap:wrap}
+  .tabs button.on{background:#26374d;border-color:#3b5c85;color:var(--accent2)}
+  .tablewrap{max-height:520px;overflow:auto}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th{position:sticky;top:0;background:#12161c;color:var(--dim);font-weight:500;text-align:left;padding:7px 10px;
+    border-bottom:1px solid var(--line);font-family:var(--mono);font-size:11px}
+  td{padding:7px 10px;border-bottom:1px solid #1f242d}
+  tr:hover td{background:#191f27}
+  .hit{color:var(--accent);font-weight:600}
+  .miss{color:var(--dim);text-decoration:line-through}
+  .gold{color:var(--gold)}
+  .mono{font-family:var(--mono)}
+  .muted{color:var(--dim)}
+  .pill{display:inline-block;font:11px var(--mono);border:1px solid var(--line);border-radius:999px;padding:1px 7px;color:var(--dim)}
+  .foot{padding:8px 12px;border-top:1px solid var(--line);font-size:11px;color:var(--dim)}
+  #chart{width:100%;height:140px;display:block}
+  .empty{padding:22px 12px;color:var(--dim);text-align:center;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>世界杯<span>赔率单</span></h1>
+  <span class="sub">2026 世界杯 · 104 场真实赛果 · 赔率模型自算</span>
+  <div class="right"><span class="badge" id="meta">—</span></div>
+</header>
+
+<main>
+  <section class="card">
+    <div class="t"><span>投注单</span><span class="r" id="slipCount">0 场</span></div>
+    <div class="pad">
+      <label>投注时点（这天起还没开赛的比赛可选）</label>
+      <input id="fromDate" type="date" value="2026-06-12">
+      <div class="row">
+        <div>
+          <label>投注金额</label>
+          <input id="stake" type="number" min="1" step="10" value="100">
+        </div>
+        <div>
+          <label>过关方式</label>
+          <select id="mode">
+            <option value="single">单关（每场独立）</option>
+            <option value="parlay">串关（全部命中才中）</option>
+          </select>
+        </div>
+      </div>
+      <div id="picks"></div>
+      <div class="btns">
+        <button class="primary" id="btnPick">帮我选一场</button>
+        <button id="btnClear">清空</button>
+      </div>
+      <div class="hint">「帮我选一场」= 在投注时点之后尚未开赛的比赛里，按 value 策略挑一场（赔率最接近 2.0 的五五开玩法）。也可以从右侧列表自己点。</div>
+    </div>
+    <div class="t"><span>结算</span><span class="r">按真实 90 分钟赛果</span></div>
+    <div class="pad">
+      <div class="stats" id="settleStats"></div>
+      <div id="chartWrap" style="margin-top:12px"></div>
+      <div class="foot" id="settleNote"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="tabs">
+      <button class="on" data-tab="matches">可选比赛</button>
+      <button data-tab="results">逐场赛果</button>
+      <button data-tab="batch">策略对比</button>
+    </div>
+    <div id="tabBody"></div>
+  </section>
+</main>
+
+<script src="wc2026-data.js"></script>
+<script src="betslip-core.js"></script>
+<script>
+(function(){
+'use strict';
+var B = window.Betslip, D = window.WC2026;
+var state = {
+  picks: [],           // [{team1,team2,date,market}]
+  tab: 'matches',
+  batch: null
+};
+
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]; }); }
+
+$('meta').textContent = D.matches.length + ' 场 · ' + (D.matches.filter(function(m){return /Matchday/.test(m.round);}).length) + ' 小组赛';
+
+// ---------- 投注单渲染 ----------
+function renderSlip(){
+  var box = $('picks');
+  $('slipCount').textContent = state.picks.length + ' 场';
+  if (!state.picks.length){
+    box.innerHTML = '<div class="empty">还没选比赛 —— 点右侧列表里的「+ 加入」，或者按「帮我选一场」</div>';
+    renderSettle();
+    return;
+  }
+  box.innerHTML = state.picks.map(function(p, i){
+    return '<div style="display:flex;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid #1f242d">'+
+      '<div style="flex:1;min-width:0">'+
+        '<div style="font-size:12px">'+esc(p.team1)+' <span class="muted">vs</span> '+esc(p.team2)+'</div>'+
+        '<div class="muted" style="font:11px var(--mono)">'+esc(p.date)+' · '+esc(B.marketLabel(p.market))+'</div>'+
+      '</div>'+
+      '<button class="small" data-del="'+i+'">✕</button>'+
+    '</div>';
+  }).join('');
+  Array.prototype.forEach.call(box.querySelectorAll('[data-del]'), function(b){
+    b.onclick = function(){ state.picks.splice(+b.dataset.del, 1); renderSlip(); };
+  });
+  renderSettle();
+}
+
+// ---------- 单张单子结算 ----------
+function renderSettle(){
+  var stats = $('settleStats'), chartWrap = $('chartWrap'), note = $('settleNote');
+  if (!state.picks.length){
+    stats.innerHTML = '';
+    chartWrap.innerHTML = '';
+    note.textContent = '选好比赛后在这里按真实赛果结算。';
+    return;
+  }
+  var stake = Math.max(1, +$('stake').value || 100);
+  var mode = $('mode').value;
+  var slip = { stake: stake, mode: mode, picks: state.picks };
+  var st;
+  try { st = B.settle(slip, D, { overround: 1.07 }); }
+  catch (e){ stats.innerHTML = ''; chartWrap.innerHTML = ''; note.textContent = '结算出错：' + e.message; return; }
+
+  stats.innerHTML = [
+    stat('投入', st.totalStake.toFixed(0), ''),
+    stat('返还', st.totalReturn.toFixed(2), ''),
+    stat('净盈亏', (st.net>=0?'+':'') + st.net.toFixed(2), st.net>0?'up':(st.net<0?'down':'')),
+    stat('命中', st.hitCount + ' / ' + st.legCount, '')
+  ].join('');
+
+  // 逐腿明细
+  var rows = st.legs.map(function(l){
+    return '<tr>'+
+      '<td>'+esc(l.date)+'</td>'+
+      '<td>'+esc(l.team1)+' vs '+esc(l.team2)+'</td>'+
+      '<td>'+esc(l.marketLabel)+'</td>'+
+      '<td class="mono">'+l.odds.toFixed(2)+'</td>'+
+      '<td class="mono">'+l.score[0]+':'+l.score[1]+'</td>'+
+      '<td class="'+(l.hit?'hit':'miss')+'">'+(l.hit?'✓ 中':'✗ 没中')+'</td>'+
+    '</tr>';
+  }).join('');
+  chartWrap.innerHTML = '<table><thead><tr><th>日期</th><th>比赛</th><th>玩法</th><th>赔率</th><th>比分</th><th>结算</th></tr></thead>'+
+    '<tbody>'+rows+'</tbody></table>';
+
+  if (mode === 'parlay'){
+    var prod = 1; st.legs.forEach(function(l){ prod *= l.odds; });
+    note.textContent = '串关：赔率连乘 = ' + prod.toFixed(2) + '，全部命中才返还 ' + (stake*prod).toFixed(2) + '。';
+  } else {
+    note.textContent = '单关：每场独立结算，命中即返还 本金 × 赔率。';
+  }
+}
+
+function stat(k, v, cls){
+  return '<div class="stat"><div class="k">'+esc(k)+'</div><div class="v '+cls+'">'+esc(v)+'</div></div>';
+}
+
+// ---------- 右侧 Tab ----------
+function renderTab(){
+  var body = $('tabBody');
+  if (state.tab === 'matches') renderMatches(body);
+  else if (state.tab === 'results') renderResults(body);
+  else renderBatch(body);
+}
+
+function renderMatches(body){
+  var from = $('fromDate').value || '2026-06-12';
+  // 用「投注时点」过滤：日期 >= from 的比赛
+  var slates = B.slateFrom(D.matches, null, {}).filter(function(sl){ return sl.day >= from; });
+  if (!slates.length){ body.innerHTML = '<div class="empty">这个日期之后没有比赛了，换个更早的日期。</div>'; return; }
+  var html = '<div class="tablewrap"><table><thead><tr><th>日期 / 轮次</th><th>比赛</th><th>主胜</th><th>平</th><th>客胜</th><th>操作</th></tr></thead><tbody>';
+  slates.forEach(function(sl){
+    sl.matches.slice(0, 4).forEach(function(it){
+      var m = it.m, o = B.oddsFor(m.team1, m.team2);
+      var key = m.date+'|'+m.team1+'|'+m.team2;
+      var has = state.picks.some(function(p){ return p.date===m.date && p.team1===m.team1 && p.team2===m.team2; });
+      html += '<tr>'+
+        '<td class="muted mono">'+esc(m.date)+'<br>'+esc(B.roundCn(m.round))+'</td>'+
+        '<td>'+esc(m.team1)+' <span class="muted">vs</span> '+esc(m.team2)+'</td>'+
+        '<td class="mono">'+o.home.toFixed(2)+'</td>'+
+        '<td class="mono">'+o.draw.toFixed(2)+'</td>'+
+        '<td class="mono">'+o.away.toFixed(2)+'</td>'+
+        '<td><button class="small" data-add="'+esc(key)+'" '+(has?'disabled':'')+'>'+(has?'已加入':'+ 主胜')+'</button></td>'+
+      '</tr>';
+    });
+    html += '<tr><td colspan="6" style="background:var(--panel2);font:11px var(--mono);color:var(--dim)">'+esc(sl.day)+' · '+sl.matches.length+' 场</td></tr>';
+  });
+  html += '</tbody></table></div>';
+  body.innerHTML = html;
+  Array.prototype.forEach.call(body.querySelectorAll('[data-add]'), function(b){
+    b.onclick = function(){
+      var parts = b.dataset.add.split('|');
+      state.picks.push({ team1: parts[1], team2: parts[2], date: parts[0], market: 'home' });
+      renderSlip(); renderTab();
+    };
+  });
+}
+
+function renderResults(body){
+  var html = '<div class="tablewrap"><table><thead><tr><th>日期</th><th>比赛</th><th>比分</th><th>总球</th><th>结果</th></tr></thead><tbody>';
+  D.matches.forEach(function(m){
+    var r = B.resultOf(m);
+    var res = r.homeWon ? '主胜' : (r.draw ? '平' : '客胜');
+    html += '<tr>'+
+      '<td class="muted mono">'+esc(m.date)+'</td>'+
+      '<td>'+esc(m.team1)+' <span class="muted">vs</span> '+esc(m.team2)+'</td>'+
+      '<td class="mono">'+r.ft[0]+':'+r.ft[1]+'</td>'+
+      '<td class="mono">'+r.total+'</td>'+
+      '<td>'+esc(res)+(r.over2_5?' <span class="pill">大</span>':'')+(r.btts?' <span class="pill">BTTs</span>':'')+'</td>'+
+    '</tr>';
+  });
+  html += '</tbody></table></div>';
+  body.innerHTML = html;
+}
+
+function renderBatch(body){
+  var strategies = [
+    ['favorite','压强队（主胜赔率最低）'],
+    ['home','博冷（主胜赔率最高）'],
+    ['draw','博平局（平赔最低）'],
+    ['over','大2.5（大球赔率最低）'],
+    ['value','五五开（赔率最接近2.0）'],
+    ['random','随机（种子固定）']
+  ];
+  var rows = strategies.map(function(s){
+    var r = B.runBatch(D, { strategy: s[0], mode: 'single', stake: 100, seed: 7 });
+    return { key: s[0], label: s[1], r: r };
+  });
+  var html = '<div class="pad"><div class="muted" style="font-size:12px;margin-bottom:8px">每种策略在每一天投一注（单关，每注 100，共 '+rows[0].r.ticketsN+' 天），拿真实赛果结算：</div>';
+  html += '<table><thead><tr><th>策略</th><th>注数</th><th>命中</th><th>投入</th><th>返还</th><th>ROI</th></tr></thead><tbody>';
+  rows.forEach(function(x){
+    var r = x.r;
+    html += '<tr>'+
+      '<td>'+esc(x.label)+'</td>'+
+      '<td class="mono">'+r.ticketsN+'</td>'+
+      '<td class="mono">'+r.hits+' / '+r.legs+'</td>'+
+      '<td class="mono">'+r.totalStake.toFixed(0)+'</td>'+
+      '<td class="mono">'+r.totalReturn.toFixed(0)+'</td>'+
+      '<td class="mono '+(r.roi>=0?'hit':'miss')+'">'+(r.roi>=0?'+':'')+r.roi.toFixed(1)+'%</td>'+
+    '</tr>';
+  });
+  html += '</tbody></table>';
+
+  // 玩法基线
+  var base = B.marketBaseRates(D);
+  html += '<div class="muted" style="font-size:12px;margin:14px 0 6px">全 104 场各玩法客观基线（命中率 / 平均赔率）：</div>';
+  html += '<table><thead><tr><th>玩法</th><th>命中</th><th>命中率</th><th>平均赔率</th><th>期望</th></tr></thead><tbody>';
+  Object.keys(base).forEach(function(k){
+    var v = base[k];
+    var ev = (v.rate/100) * v.avgOdds;
+    html += '<tr><td>'+esc(B.marketLabel(k))+'</td><td class="mono">'+v.hit+' / '+v.n+'</td>'+
+      '<td class="mono">'+v.rate.toFixed(1)+'%</td><td class="mono">'+v.avgOdds.toFixed(2)+'</td>'+
+      '<td class="mono '+(ev>=1?'hit':'miss')+'">'+ev.toFixed(2)+'</td></tr>';
+  });
+  html += '</tbody></table>';
+
+  // 冷门
+  var ups = B.upsets(D);
+  html += '<div class="muted" style="font-size:12px;margin:14px 0 6px">冷门（赛前强度差 ≥ 6，强队没赢）：共 '+ups.length+' 场</div>';
+  html += '<table><thead><tr><th>日期</th><th>比赛</th><th>比分</th><th>强队</th></tr></thead><tbody>';
+  ups.slice(0, 12).forEach(function(u){
+    html += '<tr><td class="muted mono">'+esc(u.date)+'</td><td>'+esc(u.team1)+' vs '+esc(u.team2)+'</td>'+
+      '<td class="mono">'+u.ft[0]+':'+u.ft[1]+'</td><td>'+esc(u.fav)+'</td></tr>';
+  });
+  html += '</tbody></table></div>';
+  body.innerHTML = html;
+}
+
+// ---------- 交互 ----------
+$('btnPick').onclick = function(){
+  var from = $('fromDate').value || '2026-06-12';
+  var slip = B.autoPick(D, { fromDate: from, strategy: 'value', count: 1, seed: 7 });
+  if (slip.picks && slip.picks[0]){
+    var p = slip.picks[0];
+    var dup = state.picks.some(function(q){ return q.date===p.date && q.team1===p.team1 && q.team2===p.team2; });
+    if (!dup){ state.picks.push(p); renderSlip(); }
+  }
+};
+$('btnClear').onclick = function(){ state.picks = []; renderSlip(); renderTab(); };
+$('stake').oninput = function(){ renderSettle(); };
+$('mode').onchange = function(){ renderSettle(); };
+$('fromDate').onchange = function(){ state.picks = state.picks.filter(function(p){ return p.date >= $('fromDate').value; }); renderSlip(); renderTab(); };
+Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function(b){
+  b.onclick = function(){
+    Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function(x){ x.classList.remove('on'); });
+    b.classList.add('on');
+    state.tab = b.dataset.tab;
+    renderTab();
+  };
+});
+
+renderSlip();
+renderTab();
+})();
+</script>
+</body>
+</html>
