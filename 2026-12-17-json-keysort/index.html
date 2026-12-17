@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JSON 定序器 · 键排序 + 体检</title>
+<style>
+  :root{
+    --bg:#0f1117; --panel:#161a22; --panel2:#1d232e; --line:#2a3240;
+    --text:#e8edf5; --dim:#8b97a8; --accent:#7aa2ff; --green:#3ecf8e;
+    --amber:#e2b03c; --red:#f2686b;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100%;background:radial-gradient(1000px 460px at 10% -10%,#1a2740 0,var(--bg) 62%);
+    color:var(--text);font:14px/1.65 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;padding-bottom:48px}
+  header{padding:18px 22px 6px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+  header h1{margin:0;font-size:18px;letter-spacing:.4px}
+  header h1 span{color:var(--accent)}
+  header .sub{color:var(--dim);font-size:12px}
+  .wrap{max-width:1240px;margin:0 auto;padding:0 18px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+  .card h2{margin:0 0 10px;font-size:12px;color:var(--dim);font-weight:600;letter-spacing:.8px;text-transform:uppercase}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:900px){.cols{grid-template-columns:1fr}}
+  textarea{width:100%;min-height:250px;resize:vertical;background:var(--bg);color:var(--text);
+    border:1px solid var(--line);border-radius:9px;padding:10px 12px;font:13px/1.55 var(--mono);outline:none;tab-size:2}
+  textarea:focus{border-color:var(--accent)}
+  .out{min-height:250px;max-height:520px;overflow:auto;background:var(--bg);border:1px solid var(--line);
+    border-radius:9px;padding:10px 12px;font:13px/1.55 var(--mono);white-space:pre;tab-size:2}
+  .k{color:#8ab4ff}.n{color:#f0a26b}.b{color:#b48cff}.s{color:#6fd08c}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+  button{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;
+    padding:5px 12px;font-size:13px;cursor:pointer}
+  button:hover{border-color:var(--accent);color:var(--accent)}
+  button.primary{background:rgba(122,162,255,.16);border-color:rgba(122,162,255,.5);color:#c2d5ff}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .seg button{border:0;border-radius:0;padding:5px 12px;background:transparent}
+  .seg button.on{background:rgba(122,162,255,.18);color:#c2d5ff}
+  .msg{font-size:12.5px;color:var(--dim);margin-left:auto}
+  .err{border-color:rgba(242,104,107,.45);background:rgba(242,104,107,.08)}
+  .err h2{color:#ff9ea0}
+  .errline{font:12.5px var(--mono);white-space:pre;overflow:auto;padding:8px 10px;border-radius:8px;background:#0c0e13}
+  .errline .bad{background:rgba(242,104,107,.3);border-bottom:2px solid var(--red)}
+  .stats{display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px;color:var(--dim);margin-top:10px}
+  .stats b{color:var(--text);font:13px var(--mono)}
+  .badge{font-size:11.5px;padding:1px 8px;border-radius:999px;border:1px solid var(--line);color:var(--dim)}
+  .badge.ok{border-color:rgba(62,207,142,.45);color:var(--green)}
+  .badge.warn{border-color:rgba(226,176,60,.45);color:var(--amber)}
+  ul.audit{margin:0;padding-left:0;list-style:none;font:12.5px var(--mono)}
+  ul.audit li{padding:6px 8px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);margin-bottom:6px}
+  ul.audit .p{color:var(--accent)}
+  ul.audit .got,.got{color:#ffb3b4}
+  ul.audit .want,.want{color:#9ce3b8}
+  .hint{font-size:12px;color:var(--dim);margin-top:8px}
+  .samples{display:flex;gap:8px;flex-wrap:wrap}
+  .samples button{font-size:12px;padding:3px 9px}
+</style>
+</head>
+<body>
+<header>
+  <h1>JSON <span>定序器</span></h1>
+  <span class="sub">把乱序的键排整齐 · 体检哪几个对象顺序不对 · 顺手揪出语法错误位置</span>
+</header>
+
+<div class="wrap">
+
+  <div class="card">
+    <h2>输入</h2>
+    <div class="toolbar">
+      <button class="primary" id="go">定序 ⏎</button>
+      <div class="seg" id="modeSeg">
+        <button data-m="asc" class="on">A→Z 升序</button>
+        <button data-m="desc">Z→A 降序</button>
+      </div>
+      <label style="font-size:12.5px;color:var(--dim)">缩进
+        <select id="indent" style="background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:3px 6px">
+          <option value="2">2 空格</option>
+          <option value="4">4 空格</option>
+          <option value="0">紧凑一行</option>
+        </select>
+      </label>
+      <div class="samples">
+        <button data-s="demo">示例</button>
+        <button data-s="npm">package.json</button>
+        <button data-s="bad">看错误定位</button>
+        <button data-s="clear">清空</button>
+      </div>
+      <span class="msg" id="msg"></span>
+    </div>
+    <textarea id="input" spellcheck="false" placeholder='{"z":1,"a":2,"nested":{"y":1,"x":2}}'></textarea>
+  </div>
+
+  <div class="card" id="errCard" style="display:none">
+    <h2>语法错误</h2>
+    <div class="errline" id="errLine"></div>
+    <div class="hint" id="errHint"></div>
+  </div>
+
+  <div class="cols">
+    <div class="card">
+      <h2>定序结果</h2>
+      <div class="out" id="out"></div>
+      <div class="stats" id="stats"></div>
+    </div>
+    <div class="card">
+      <h2>键顺序体检</h2>
+      <div id="auditBox"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>说明</h2>
+    <div class="hint">
+      排序规则：数字键（<code>"0"</code>、<code>"2"</code>）按数值升序排在最前（这是 JS 规范本来的行为），
+      其余键按 <code>localeCompare('zh')</code> 排序；数组元素顺序保持不动，但数组里的对象键也会被排。
+      重复点击「定序」结果不变（幂等）。整个过程纯本地，不上传任何数据。
+    </div>
+  </div>
+
+</div>
+
+<script src="core.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var input = $('input'), out = $('out'), msg = $('msg'), stats = $('stats');
+  var errCard = $('errCard'), errLine = $('errLine'), errHint = $('errHint'), auditBox = $('auditBox');
+  var mode = 'asc';
+
+  var SAMPLES = {
+    demo: '{\n  "zeta": 1,\n  "alpha": {"y": true, "x": [3, 1, 2], "a": null},\n  "name": "定序器",\n  "beta": {"nested": {"d": 1, "c": 2}, "b": 3},\n  "10": "ten",\n  "2": "two"\n}',
+    npm: '{\n  "version": "0.3.0",\n  "name": "my-app",\n  "scripts": {"test": "node test.js", "start": "node index.js"},\n  "dependencies": {"vue": "^3.4.0", "axios": "^1.6.0"},\n  "private": true,\n  "description": "示例",\n  "main": "index.js"\n}',
+    bad: '{\n  "a": 1,\n  "b": 2,\n  "c": [1, 2,\n  "d": 3\n}\n'
+  };
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  // 给 JSON 文本上色（先转义再替换 token）
+  function highlight(text) {
+    var t = esc(text);
+    var re = /("(?:\\.|[^"\\])*"\s*:)|("(?:\\.|[^"\\])*")|(\b-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)|(\btrue\b|\bfalse\b|\bnull\b)/g;
+    return t.replace(re, function (m, key, str, num, lit) {
+      if (key) return '<span class="k">' + key + '</span>';
+      if (str) return '<span class="s">' + str + '</span>';
+      if (num) return '<span class="n">' + num + '</span>';
+      if (lit) return '<span class="b">' + lit + '</span>';
+      return m;
+    });
+  }
+
+  function renderAudit(res, text) {
+    if (!res.ok) { auditBox.innerHTML = '<div class="hint">解析失败，无法体检。</div>'; return; }
+    var a = window.JSONSORT.auditOrder(text, mode);
+    if (!a.ok) { auditBox.innerHTML = '<div class="hint">解析失败。</div>'; return; }
+    var totalKeys = a.total;
+    if (totalKeys === 0) {
+      auditBox.innerHTML = '<div class="hint">没有需要排序的多键对象（都是单键或空对象）。</div>';
+      return;
+    }
+    var head = '<div class="stats" style="margin-top:0">' +
+      '<span>多键对象 <b>' + totalKeys + '</b> 个</span>' +
+      '<span>顺序合规 <b>' + a.sorted + '</b> 个</span>' +
+      '<span>' + (a.bad.length === 0
+        ? '<span class="badge ok">全部有序 ✓</span>'
+        : '<span class="badge warn">' + a.bad.length + ' 个乱序</span>') + '</span></div>';
+    if (a.bad.length === 0) { auditBox.innerHTML = head; return; }
+    var html = head + '<ul class="audit" style="margin-top:10px">';
+    a.bad.slice(0, 30).forEach(function (b) {
+      html += '<li><div class="p">' + esc(b.path) + '</div>' +
+        '<div>现在 <span class="got">' + esc(b.keys.join(' , ')) + '</span></div>' +
+        '<div>应为 <span class="want">' + esc(b.expected.join(' , ')) + '</span></div></li>';
+    });
+    if (a.bad.length > 30) html += '<li>… 还有 ' + (a.bad.length - 30) + ' 个</li>';
+    html += '</ul>';
+    auditBox.innerHTML = html;
+  }
+
+  function showError(res, text) {
+    errCard.style.display = '';
+    var lines = String(text).split('\n');
+    var li = Math.max(0, Math.min(lines.length - 1, (res.line || 1) - 1));
+    var lineNo = li + 1;
+    var col = res.col || 1;
+    var html = '';
+    var start = Math.max(0, li - 2), end = Math.min(lines.length - 1, li + 2);
+    for (var k = start; k <= end; k++) {
+      var mark = (k === li) ? '▶ ' : '  ';
+      var body = esc(lines[k]);
+      if (k === li && col >= 1) {
+        var a = lines[k].slice(0, col - 1), b = lines[k].slice(col - 1, col), c = lines[k].slice(col);
+        body = esc(a) + '<span class="bad">' + (esc(b) || '␠') + '</span>' + esc(c);
+      }
+      html += mark + String(k + 1).padStart(3, ' ') + ' | ' + body + '\n';
+    }
+    errLine.innerHTML = html;
+    errHint.textContent = '第 ' + lineNo + ' 行，第 ' + col + ' 列附近：' + res.error;
+    out.textContent = '';
+    stats.innerHTML = '';
+  }
+
+  function hideError() { errCard.style.display = 'none'; }
+
+  function run() {
+    var text = input.value;
+    if (!text.trim()) { msg.textContent = '先粘贴一段 JSON'; out.textContent = ''; stats.innerHTML = ''; auditBox.innerHTML = ''; hideError(); return; }
+    var indent = Number($('indent').value);
+    var res = window.JSONSORT.sortText(text, { indent: indent, mode: mode });
+    if (!res.ok) {
+      msg.textContent = '解析失败，看上面的错误定位';
+      showError(res, text);
+      renderAudit(res, text);
+      return;
+    }
+    hideError();
+    out.innerHTML = highlight(res.text);
+    msg.textContent = res.changed ? '已定序 · 与原文不同' : '已定序 · 顺序本来就是对的';
+    stats.innerHTML = '<span>节点 <b>' + res.stats.nodes + '</b></span>' +
+      '<span>键 <b>' + res.stats.keys + '</b></span>' +
+      '<span>层级 <b>' + res.stats.depth + '</b></span>' +
+      '<span>字符 <b>' + res.beforeSize + ' → ' + res.afterSize + '</b></span>' +
+      '<span>' + (res.changed ? '<span class="badge warn">有改动</span>' : '<span class="badge ok">无改动</span>') + '</span>';
+    renderAudit(res, text);
+  }
+
+  $('go').addEventListener('click', run);
+  input.addEventListener('input', function () { msg.textContent = '按「定序」或 Ctrl/⌘+Enter 刷新'; });
+  input.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); run(); }
+  });
+  $('indent').addEventListener('change', run);
+  var segBtns = document.querySelectorAll('#modeSeg button');
+  for (var i = 0; i < segBtns.length; i++) {
+    segBtns[i].addEventListener('click', function () {
+      mode = this.getAttribute('data-m');
+      for (var j = 0; j < segBtns.length; j++) segBtns[j].classList.toggle('on', segBtns[j] === this);
+      run();
+    });
+  }
+  document.querySelectorAll('.samples button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var k = b.getAttribute('data-s');
+      if (k === 'clear') { input.value = ''; run(); input.focus(); return; }
+      input.value = SAMPLES[k] || '';
+      run();
+    });
+  });
+
+  // 初始载入示例
+  input.value = SAMPLES.demo;
+  run();
+})();
+</script>
+</body>
+</html>
