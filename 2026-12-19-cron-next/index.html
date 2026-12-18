@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>顺手算 Cron · 下一个触发时刻 + 逐字段拆解</title>
+<style>
+  :root{
+    --bg:#0f1117; --panel:#161a22; --panel2:#1d232e; --line:#2a3240;
+    --text:#e8edf5; --dim:#8b97a8; --accent:#7aa2ff; --green:#3ecf8e;
+    --amber:#e2b03c; --red:#f2686b;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100%;background:radial-gradient(1000px 460px at 10% -10%,#1a2740 0,var(--bg) 62%);
+    color:var(--text);font:14px/1.65 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;padding-bottom:48px}
+  header{padding:18px 22px 6px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+  header h1{margin:0;font-size:18px;letter-spacing:.4px}
+  header h1 span{color:var(--accent)}
+  header .sub{color:var(--dim);font-size:12px}
+  .wrap{max-width:1240px;margin:0 auto;padding:0 18px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+  .card h2{margin:0 0 10px;font-size:12px;color:var(--dim);font-weight:600;letter-spacing:.8px;text-transform:uppercase}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:900px){.cols{grid-template-columns:1fr}}
+  .expr{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:9px;
+    padding:12px 14px;font:18px/1.4 var(--mono);outline:none;letter-spacing:.5px}
+  .expr:focus{border-color:var(--accent)}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+  button{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;
+    padding:5px 12px;font-size:13px;cursor:pointer}
+  button:hover{border-color:var(--accent);color:var(--accent)}
+  button.primary{background:rgba(122,162,255,.16);border-color:rgba(122,162,255,.5);color:#c2d5ff}
+  .msg{font-size:12.5px;color:var(--dim);margin-left:auto}
+  .err{border-color:rgba(242,104,107,.45);background:rgba(242,104,107,.08)}
+  .err h2{color:#ff9ea0}
+  .hint{font-size:12px;color:var(--dim);margin-top:8px}
+  .samples{display:flex;gap:8px;flex-wrap:wrap}
+  .samples button{font-size:12px;padding:3px 9px}
+  /* 字段表 */
+  table.fields{width:100%;border-collapse:collapse;font:12.5px var(--mono)}
+  table.fields th{text-align:left;color:var(--dim);font-weight:500;padding:4px 6px;border-bottom:1px solid var(--line)}
+  table.fields td{padding:6px;border-bottom:1px solid rgba(42,50,64,.6);vertical-align:top}
+  table.fields td.v{color:var(--accent);white-space:nowrap}
+  table.fields td.h{color:var(--dim);line-height:1.5}
+  table.fields tr:last-child td{border-bottom:0}
+  .human{font-size:15px;color:#c2d5ff;margin:8px 0 2px}
+  /* 下一次 */
+  .nextbox{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+  .bigtime{font:600 40px/1.1 var(--mono);color:#fff;letter-spacing:1px}
+  .bigtime .s{font-size:20px;color:var(--dim)}
+  .rel{font-size:13px;color:var(--dim)}
+  .rel b{color:var(--green);font-weight:600}
+  /* 列表 */
+  ul.runs{margin:0;padding:0;list-style:none}
+  ul.runs li{display:flex;align-items:center;gap:10px;padding:5px 8px;border-radius:7px;background:var(--panel2);
+    border:1px solid var(--line);margin-bottom:5px;font:12.5px var(--mono);cursor:pointer}
+  ul.runs li:hover{border-color:var(--accent)}
+  ul.runs .idx{color:var(--dim);min-width:18px}
+  ul.runs .t{flex:1}
+  ul.runs .ago{color:var(--dim);font-size:11.5px}
+  /* 体检 */
+  ul.issues{margin:0;padding:0;list-style:none;font-size:12.5px}
+  ul.issues li{padding:7px 9px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);margin-bottom:6px}
+  ul.issues .tag{font-size:11px;padding:0 7px;border-radius:999px;margin-right:6px}
+  ul.issues li.red{border-color:rgba(242,104,107,.4)}
+  ul.issues li.red .tag{background:rgba(242,104,107,.18);color:#ff9ea0}
+  ul.issues li.amber{border-color:rgba(226,176,60,.4)}
+  ul.issues li.amber .tag{background:rgba(226,176,60,.16);color:var(--amber)}
+  ul.issues li.info .tag{background:rgba(122,162,255,.14);color:#a8c0ff}
+  ul.issues b{display:block;font-weight:600;margin-bottom:2px}
+  ul.issues .d{color:var(--dim)}
+  .okline{font-size:12.5px;color:var(--green)}
+  .seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .seg button{border:0;border-radius:0;padding:5px 12px;background:transparent}
+  .seg button.on{background:rgba(122,162,255,.18);color:#c2d5ff}
+  code{background:rgba(122,162,255,.12);padding:0 4px;border-radius:4px;font:12px var(--mono);color:#b9cdff}
+</style>
+</head>
+<body>
+<header>
+  <h1>顺手算 <span>Cron</span></h1>
+  <span class="sub">粘贴一行 cron · 看下一个触发时刻 · 逐字段拆解 · 体检坑点</span>
+</header>
+
+<div class="wrap">
+
+  <div class="card">
+    <h2>表达式</h2>
+    <div class="toolbar">
+      <div class="samples">
+        <button data-s="min">*/15 * * * *</button>
+        <button data-s="hour">0 3 * * *</button>
+        <button data-s="work">30 9 * * 1-5</button>
+        <button data-s="ledger">0 0 1 * *</button>
+        <button data-s="quart">*/10 8-18 * * 1-5</button>
+        <button data-s="trap">0 0 31 * *</button>
+        <button data-s="alias">@daily</button>
+        <button data-s="ms">0 0 1 1 *</button>
+      </div>
+      <span class="msg" id="msg"></span>
+    </div>
+    <input class="expr" id="input" spellcheck="false" placeholder="*/15 * * * *   或   @daily" value="*/15 9-17 * * 1-5">
+    <div class="hint">5 段：<code>分 时 日 月 周</code>，6 段：<code>秒 分 时 日 月 周</code>；支持 <code>* , - /</code>、<code>1-5</code>、<code>JAN-MAR</code>、<code>MON-FRI</code> 与 <code>@daily</code> 这类别名。</div>
+  </div>
+
+  <div class="card err" id="errCard" style="display:none">
+    <h2>表达式有错</h2>
+    <div id="errMsg" style="font:13px var(--mono);color:#ffb3b4"></div>
+  </div>
+
+  <div class="cols">
+    <div class="card">
+      <h2>下一次触发</h2>
+      <div class="nextbox">
+        <div class="bigtime" id="bigtime">—</div>
+        <div class="rel" id="rel"></div>
+      </div>
+      <div class="human" id="human"></div>
+      <div class="hint">按本机时区（浏览器所在时区）计算；点击下面任意一行可复制该时间。</div>
+    </div>
+    <div class="card">
+      <h2>逐字段拆解</h2>
+      <table class="fields"><thead><tr><th>字段</th><th>原样</th><th>展开</th></tr></thead>
+      <tbody id="fieldBody"></tbody></table>
+    </div>
+  </div>
+
+  <div class="cols">
+    <div class="card">
+      <h2>接下来 10 次</h2>
+      <ul class="runs" id="runs"></ul>
+    </div>
+    <div class="card">
+      <h2>体检</h2>
+      <div id="issues"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>说明</h2>
+    <div class="hint">
+      日与周<strong>同时</strong>被限制时，标准 cron 是「二选一命中即触发」（OR），不是同时满足 —— 这是最容易记错的坑，体检会提示。
+      月/日的非法组合（如 2 月 31 日）会被标成永远不会触发；「30/31 号」会提示部分月份静默跳过。
+      全部在浏览器本地计算，不上传任何数据。
+    </div>
+  </div>
+
+</div>
+
+<script src="core.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var input = $('input'), msg = $('msg'), errCard = $('errCard'), errMsg = $('errMsg');
+  var bigtime = $('bigtime'), rel = $('rel'), human = $('human'), fieldBody = $('fieldBody');
+  var runs = $('runs'), issuesEl = $('issues');
+  var WEEK_CN = ['日', '一', '二', '三', '四', '五', '六'];
+  var FIELD_NAMES = { 5: ['分', '时', '日', '月', '周'], 6: ['秒', '分', '时', '日', '月', '周'] };
+  var SIZE = { 0: [0, 59], 1: [0, 59], 2: [0, 23], 3: [1, 31], 4: [1, 12], 5: [0, 6] };
+
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  function yes(n) { return pad(n); }
+  function shortTime(d) { return yes(d.getHours()) + ':' + yes(d.getMinutes()); }
+  function W(d) { return '周' + WEEK_CN[d.getDay()]; }
+
+  function relStr(ms) {
+    var m = Math.round(ms / 60000);
+    if (m < 1) return '不到 1 分钟';
+    if (m < 60) return m + ' 分钟';
+    var h = Math.floor(m / 60), mm = m % 60;
+    if (h < 24) return h + ' 小时' + (mm ? ' ' + mm + ' 分钟' : '');
+    var d = Math.floor(h / 24), hh = h % 24;
+    return d + ' 天' + (hh ? ' ' + hh + ' 小时' : '');
+  }
+
+  function render() {
+    var src = input.value.trim();
+    if (!src) { errCard.style.display = 'none'; msg.textContent = ''; return; }
+    var p;
+    try { p = CronNext.parse(src); } catch (e) {
+      errCard.style.display = '';
+      errMsg.textContent = e.message;
+      msg.textContent = '';
+      bigtime.textContent = '—'; rel.textContent = ''; human.textContent = '';
+      fieldBody.innerHTML = ''; runs.innerHTML = ''; issuesEl.innerHTML = '';
+      return;
+    }
+    errCard.style.display = 'none';
+    msg.textContent = p.withSeconds ? '6 段（含秒）' : '5 段';
+
+    // 字段表
+    var names = FIELD_NAMES[p.withSeconds ? 6 : 5];
+    var sets = p.withSeconds
+      ? [p.fields.sec, p.fields.min, p.fields.hour, p.fields.dom, p.fields.mon, p.fields.dow]
+      : [p.fields.min, p.fields.hour, p.fields.dom, p.fields.mon, p.fields.dow];
+    var raws = p.withSeconds ? p.rawFields : p.rawFields;
+    var rows = '';
+    for (var i = 0; i < names.length; i++) {
+      var s = sets[i], arr = Array.from(s.set).sort(function (a, b) { return a - b; });
+      var shown = arr.length > 16 ? arr.slice(0, 16).join(',') + ' …共 ' + arr.length + ' 个' : arr.join(', ');
+      rows += '<tr><td>' + names[i] + '</td><td class="v">' + esc(raws[i]) + '</td><td class="h">' + esc(shown) + '</td></tr>';
+    }
+    fieldBody.innerHTML = rows;
+    human.textContent = CronNext.humanize(src);
+
+    // 下一次
+    var now = new Date();
+    var next = CronNext.next(now, p);
+    if (!next) {
+      bigtime.textContent = '永不触发'; rel.textContent = '';
+    } else {
+    bigtime.innerHTML = yes(next.getMonth() + 1) + '-' + yes(next.getDate()) + ' <span class="s">' + W(next) + '</span> ' + shortTime(next);
+    rel.innerHTML = '还有 <b>' + relStr(next.getTime() - now.getTime()) + '</b>';
+    }
+
+    // 10 次
+    var list = CronNext.nextN(now, p, 10), html = '';
+    for (var k = 0; k < list.length; k++) {
+      var d = list[k];
+      html += '<li data-t="' + d.getTime() + '"><span class="idx">' + (k + 1) + '</span><span class="t">' +
+        d.getFullYear() + '-' + yes(d.getMonth() + 1) + '-' + yes(d.getDate()) + ' ' + W(d) + ' ' +
+        yes(d.getHours()) + ':' + yes(d.getMinutes()) +
+        (p.fields.hour.set.size > 1 || !p.withSeconds ? '' : ':' + yes(d.getSeconds())) +
+        '</span><span class="ago">+ ' + relStr(d.getTime() - now.getTime()) + '</span></li>';
+    }
+    runs.innerHTML = html;
+
+    // 体检
+    var lintRes = CronNext.lint(src);
+    var out = [];
+    if (lintRes.fatal) out.push('<li class="red"><span class="tag">红</span><b>' + esc(lintRes.fatal) + '</b></li>');
+    lintRes.issues.forEach(function (it) {
+      var tag = it.level === 'red' ? '红' : it.level === 'amber' ? '黄' : '蓝';
+      out.push('<li class="' + it.level + '"><span class="tag">' + tag + '</span><b>' + esc(it.title) + '</b><span class="d">' + esc(it.detail) + '</span></li>');
+    });
+    if (!out.length) out.push('<div class="okline">✓ 没发现问题，这段表达式可以放心用</div>');
+    issuesEl.innerHTML = out.join('');
+  }
+
+  var timer = null;
+  input.addEventListener('input', function () {
+    clearTimeout(timer); timer = setTimeout(render, 120);
+  });
+  document.querySelectorAll('.samples button').forEach(function (b) {
+    b.addEventListener('click', function () { input.value = b.getAttribute('data-s'); render(); input.focus(); });
+  });
+  runs.addEventListener('click', function (e) {
+    var li = e.target.closest('li'); if (!li) return;
+    var t = li.getAttribute('data-t');
+    if (!navigator.clipboard) return;
+    navigator.clipboard.writeText(li.querySelector('.t').textContent).then(function () {
+      msg.textContent = '已复制 ' + li.querySelector('.t').textContent;
+      setTimeout(function () { msg.textContent = ''; }, 1400);
+    });
+  });
+
+  render();
+  setInterval(function () { var n = new Date(); if (n.getSeconds() === 0) render(); }, 1000);
+})();
+</script>
+</body>
+</html>
