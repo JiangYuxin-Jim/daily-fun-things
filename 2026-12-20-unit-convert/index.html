@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>量纲换算台 · 一个输入框，所有单位</title>
+<style>
+  :root{
+    --bg:#0d1016; --panel:#141922; --panel2:#1b212c; --line:#28303d;
+    --text:#e9eef6; --dim:#8794a7; --accent:#6ea8ff; --green:#3ecf8e;
+    --amber:#e2b03c; --red:#f2686b; --purple:#a98bff;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;color:var(--text);
+    background:radial-gradient(1100px 520px at 12% -10%,#1a2946 0,var(--bg) 60%);
+    font:14px/1.65 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;padding-bottom:56px}
+  header{padding:18px 22px 8px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+  header h1{margin:0;font-size:19px;letter-spacing:.4px}
+  header h1 span{color:var(--accent)}
+  header .sub{color:var(--dim);font-size:12px}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 18px}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+  .card h2{margin:0 0 10px;font-size:11.5px;color:var(--dim);font-weight:600;letter-spacing:.9px;text-transform:uppercase}
+
+  /* 类目 chips */
+  .cats{display:flex;gap:7px;flex-wrap:wrap}
+  .cats button{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:9px;
+    padding:5px 11px;font-size:12.5px;cursor:pointer;display:flex;align-items:center;gap:5px}
+  .cats button:hover{border-color:var(--accent)}
+  .cats button.on{background:rgba(110,168,255,.16);border-color:rgba(110,168,255,.6);color:#c6dcff}
+
+  /* 输入区 */
+  .inputrow{display:grid;grid-template-columns:1fr 210px;gap:12px;align-items:end}
+  @media(max-width:720px){.inputrow{grid-template-columns:1fr}}
+  .expr{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:10px;
+    padding:12px 14px;font:19px/1.4 var(--mono);outline:none;letter-spacing:.4px}
+  .expr:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(110,168,255,.12)}
+  .expr.bad{border-color:var(--red)}
+  .lab{font-size:11px;color:var(--dim);letter-spacing:.5px;margin-bottom:4px}
+  select{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:9px;
+    padding:10px 10px;font:14px var(--mono);outline:none}
+  select:focus{border-color:var(--accent)}
+  .hint{font-size:12px;color:var(--dim);margin-top:9px;line-height:1.7}
+  .hint code{background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font:12px var(--mono);color:#c6dcff}
+  .errmsg{font-size:12.5px;color:var(--red);margin-top:8px;min-height:18px}
+
+  /* 等值表 */
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:9px}
+  .unit{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 11px;cursor:pointer;
+    transition:border-color .12s, background .12s;position:relative}
+  .unit:hover{border-color:var(--accent);background:#222a37}
+  .unit .uname{font-size:11px;color:var(--dim);display:flex;justify-content:space-between;gap:6px}
+  .unit .uval{font:600 16.5px/1.35 var(--mono);color:#fff;word-break:break-all;margin-top:2px}
+  .unit .usym{color:var(--accent);font-size:12px;font-weight:400}
+  .unit.base{border-color:rgba(62,207,142,.4)}
+  .unit.base .uval{color:#b9f5d8}
+  .unit.copied{border-color:var(--green)}
+  .unit .tag{font-size:10px;color:var(--green)}
+  .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#1d2431;border:1px solid var(--green);
+    color:#b9f5d8;padding:7px 16px;border-radius:9px;font-size:12.5px;opacity:0;pointer-events:none;transition:opacity .18s}
+  .toast.show{opacity:1}
+
+  /* 自由文本 */
+  textarea{width:100%;min-height:74px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:9px;
+    padding:10px 12px;font:13.5px/1.6 var(--mono);outline:none;resize:vertical}
+  textarea:focus{border-color:var(--accent)}
+  .freeout{margin-top:10px;font-size:13px}
+  .freeout .line{padding:5px 0;border-bottom:1px dashed rgba(40,48,61,.7);font-family:var(--mono);font-size:12.5px}
+  .freeout .line:last-child{border-bottom:0}
+  .freeout .arrow{color:var(--dim);margin:0 6px}
+  .freeout .no{color:var(--dim)}
+  .quote{color:var(--amber)}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:860px){.two{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>量纲换算<span>台</span></h1>
+  <span class="sub">10 大类 · 90+ 单位 · 不联网不依赖库</span>
+</header>
+
+<div class="wrap">
+
+  <div class="card">
+    <h2>选个类别</h2>
+    <div class="cats" id="cats"></div>
+  </div>
+
+  <div class="card">
+    <h2>输入一个量</h2>
+    <div class="inputrow">
+      <div>
+        <div class="lab">数值（可直接写算式，如 <code>2*(1+3)</code>、<code>1e3</code>、<code>2^10</code>）</div>
+        <input id="expr" class="expr" value="1" spellcheck="false" autocomplete="off">
+      </div>
+      <div>
+        <div class="lab">基准单位（输入的是什么）</div>
+        <select id="fromSel"></select>
+      </div>
+    </div>
+    <div class="hint">
+      支持算式：<code>+ - * / ^</code> 与括号。结果实时换算到右侧所有单位，<b>点任意卡片即可复制</b>。
+    </div>
+    <div class="errmsg" id="errmsg"></div>
+  </div>
+
+  <div class="card">
+    <h2>全部等值 · <span id="catlabel">长度</span></h2>
+    <div class="grid" id="grid"></div>
+  </div>
+
+  <div class="two">
+    <div class="card">
+      <h2>懒得选单位？整段粘进来</h2>
+      <textarea id="freeIn" placeholder="例如：
+10km 到英里等于多少
+室温 25°C 是华氏几度
+3.5斤 多少克
+1GB 等于多少MB" spellcheck="false"></textarea>
+      <div class="freeout" id="freeOut"><span class="no">每行一条，自动识别「数字+单位」并从上下文猜你想换到哪儿。</span></div>
+    </div>
+
+    <div class="card">
+      <h2>最近记录的换算</h2>
+      <div class="freeout" id="hist"><span class="no">还没有记录。点上面的单位卡片复制后会出现在这里。</span></div>
+    </div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="core.js"></script>
+<script>
+(function () {
+  'use strict';
+  var C = window.UnitCore;
+
+  var state = { catId: 'length', fromKey: 'm', history: [] };
+
+  var $cats = document.getElementById('cats');
+  var $expr = document.getElementById('expr');
+  var $fromSel = document.getElementById('fromSel');
+  var $grid = document.getElementById('grid');
+  var $err = document.getElementById('errmsg');
+  var $catlabel = document.getElementById('catlabel');
+  var $freeIn = document.getElementById('freeIn');
+  var $freeOut = document.getElementById('freeOut');
+  var $hist = document.getElementById('hist');
+  var $toast = document.getElementById('toast');
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function toast(msg) {
+    $toast.textContent = msg;
+    $toast.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { $toast.classList.remove('show'); }, 1500);
+  }
+
+  // ---------- 类目 chips ----------
+  function renderCats() {
+    $cats.innerHTML = '';
+    C.CATEGORIES.forEach(function (cat) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = cat.id === state.catId ? 'on' : '';
+      b.innerHTML = '<span>' + cat.icon + '</span><span>' + esc(cat.label) + '</span>';
+      b.addEventListener('click', function () { setCategory(cat.id); });
+      $cats.appendChild(b);
+    });
+  }
+
+  function setCategory(id) {
+    var cat = C.getCategory(id);
+    if (!cat) return;
+    state.catId = id;
+    if (!cat.byKey[state.fromKey]) state.fromKey = cat.baseKey;
+    renderCats();
+    renderFromSelect();
+    render();
+  }
+
+  function renderFromSelect() {
+    var cat = C.getCategory(state.catId);
+    $fromSel.innerHTML = '';
+    cat.units.forEach(function (u) {
+      var o = document.createElement('option');
+      o.value = u.key;
+      o.textContent = u.name + ' (' + u.symbol + ')';
+      if (u.key === state.fromKey) o.selected = true;
+      $fromSel.appendChild(o);
+    });
+  }
+
+  // ---------- 核心渲染 ----------
+  function currentValue() {
+    var raw = $expr.value.trim();
+    var r = C.evalExpr(raw);
+    return r;
+  }
+
+  function render() {
+    var cat = C.getCategory(state.catId);
+    $catlabel.textContent = cat.label;
+    var r = currentValue();
+    if (!r.ok) {
+      $expr.classList.add('bad');
+      $err.textContent = '表达式有误：' + r.error;
+      $grid.innerHTML = '';
+      return;
+    }
+    $expr.classList.remove('bad');
+    $err.textContent = '';
+    var val = r.value;
+    var rows = C.convertAll(state.catId, val, state.fromKey);
+
+    $grid.innerHTML = '';
+    rows.forEach(function (row) {
+      var u = row.unit;
+      var div = document.createElement('div');
+      div.className = 'unit' + (u.key === state.fromKey ? ' base' : '');
+      div.title = '点击复制「' + C.fmtNum(row.value) + ' ' + u.symbol + '」';
+      div.innerHTML =
+        '<div class="uname"><span>' + esc(u.name) + '</span>' +
+        (u.isBase ? '<span class="tag">基准</span>' : '') + '</div>' +
+        '<div class="uval">' + esc(C.fmtNum(row.value)) +
+        ' <span class="usym">' + esc(u.symbol) + '</span></div>';
+      div.addEventListener('click', function () {
+        copyText(C.fmtNum(row.value) + ' ' + u.symbol);
+        div.classList.add('copied');
+        setTimeout(function () { div.classList.remove('copied'); }, 900);
+        pushHistory(val + ' ' + cat.byKey[state.fromKey].symbol + '  =  ' + C.fmtNum(row.value) + ' ' + u.symbol);
+        toast('已复制 ' + C.fmtNum(row.value) + ' ' + u.symbol);
+      });
+      $grid.appendChild(div);
+    });
+  }
+
+  function copyText(t) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(t);
+        return;
+      }
+    } catch (e) { /* 忽略，回退 */ }
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); document.body.removeChild(ta);
+    } catch (e2) { /* 也失败就算了 */ }
+  }
+
+  // ---------- 历史 ----------
+  function pushHistory(line) {
+    state.history.unshift(line);
+    if (state.history.length > 8) state.history.pop();
+    renderHistory();
+  }
+  function renderHistory() {
+    if (!state.history.length) {
+      $hist.innerHTML = '<span class="no">还没有记录。点上面的单位卡片复制后会出现在这里。</span>';
+      return;
+    }
+    $hist.innerHTML = '';
+    state.history.forEach(function (l) {
+      var d = document.createElement('div');
+      d.className = 'line';
+      d.textContent = l;
+      $hist.appendChild(d);
+    });
+  }
+
+  // ---------- 自由文本解析 ----------
+  // 每行拆分：找 「数字+单位」片段 → 识别类别 → 若同行出现另一个单位则换到它，否则换个同类别代表单位
+  var TARGET_WORDS = ['等于多少', '有多少', '等于几', '换成', '转为', '转成', '转换成', '换算成', '多少', '几'];
+
+  function guessTargetUnit(line, cat, srcUnit) {
+    // 1. 扫描行内所有能识别的单位别名，取第一个和 srcUnit 不同类别的
+    var tokens = line.split(/[\s,，。;；、=]+/);
+    for (var i = 0; i < tokens.length; i++) {
+      var t = tokens[i].replace(/[°º]/g, '').replace(/[的了吗呢？?！!。，,]/g, '');
+      if (!t) continue;
+      if (t === srcUnit.symbol || t === srcUnit.name || t === srcUnit.key) continue;
+      var hit = C.resolve(t, cat.id);
+      if (hit && hit.unit.key !== srcUnit.key) return hit.unit;
+    }
+    // 2. 退而求其次：同类别里选一个最常用的「目标」
+    var prefer = {
+      length: ['m', 'km', 'ft', 'cm'],
+      mass: ['kg', 'g', 'jin', 'lb'],
+      temp: ['C', 'F', 'K'],
+      area: ['m2', 'mu'],
+      volume: ['L', 'gal_us', 'mL'],
+      speed: ['km/h', 'm/s', 'mph'],
+      data: ['MB', 'GB', 'B'],
+      time: ['h', 's', 'min'],
+      pressure: ['kPa', 'atm', 'Pa'],
+      energy: ['kJ', 'kcal', 'J']
+    };
+    var cand = (prefer[cat.id] || []).filter(function (k) { return k !== srcUnit.key; });
+    if (cand.length) return cat.byKey[cand[0]];
+    return null;
+  }
+
+  function renderFree() {
+    var text = $freeIn.value;
+    if (!text.trim()) {
+      $freeOut.innerHTML = '<span class="no">每行一条，自动识别「数字+单位」并从上下文猜你想换到哪儿。</span>';
+      return;
+    }
+    var lines = text.split(/\n/);
+    var out = document.createElement('div');
+    var any = false;
+    lines.forEach(function (ln) {
+      if (!ln.trim()) return;
+      var p = C.parseLoose(ln);
+      if (!p) {
+        if (!any) {
+          var d0 = document.createElement('div');
+          d0.className = 'line';
+          d0.innerHTML = '<span class="no">「' + esc(ln.trim().slice(0, 40)) + '」 没识别出数字+单位</span>';
+          out.appendChild(d0);
+        }
+        return;
+      }
+      any = true;
+      var tgt = guessTargetUnit(ln, p.cat, p.unit);
+      var lineDiv = document.createElement('div');
+      lineDiv.className = 'line';
+      var res = tgt ? C.convert(p.cat, p.value, p.unit.key, tgt.key) : null;
+      lineDiv.innerHTML =
+        esc(C.fmtNum(p.value)) + ' ' + esc(p.unit.symbol) +
+        (res !== null
+          ? '<span class="arrow">=</span><span class="quote">' + esc(C.fmtNum(res)) + ' ' + esc(tgt.symbol) + '</span>'
+          : '<span class="arrow">（同类只有一个单位，无目标可选）</span>');
+      out.appendChild(lineDiv);
+    });
+    if (!out.childNodes.length) {
+      out.innerHTML = '<span class="no">没识别到任何「数字+单位」片段。</span>';
+    }
+    $freeOut.innerHTML = '';
+    $freeOut.appendChild(out);
+  }
+
+  // ---------- 事件绑定 ----------
+  $expr.addEventListener('input', render);
+  $fromSel.addEventListener('change', function () {
+    state.fromKey = $fromSel.value;
+    render();
+  });
+  $freeIn.addEventListener('input', renderFree);
+
+  // 支持在输入框里直接按 Esc 清空
+  $expr.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { $expr.value = ''; render(); }
+  });
+
+  // 初始渲染
+  renderCats();
+  renderFromSelect();
+  render();
+  renderFree();
+})();
+</script>
+</body>
+</html>
