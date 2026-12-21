@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>二维码自造所 · qr-encode</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --panel-2: #1e2230;
+    --line: #2a2f3d;
+    --text: #e6e9ef;
+    --muted: #8b93a5;
+    --accent: #4ade80;
+    --accent-2: #22d3ee;
+    --warn: #fbbf24;
+    --err: #f87171;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    padding: 28px 18px 60px;
+  }
+  .wrap { max-width: 1000px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: .5px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 22px; }
+  .sub code { color: var(--accent-2); }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 22px; align-items: start; }
+  @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    padding: 16px 18px;
+  }
+  label.lbl { display: block; font-size: 12px; color: var(--muted); margin: 0 0 6px; letter-spacing: .4px; }
+  textarea {
+    width: 100%; min-height: 96px; resize: vertical; background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    outline: none;
+  }
+  textarea:focus { border-color: var(--accent); }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; margin-top: 14px; }
+  .field { flex: 1; min-width: 120px; }
+  select, input[type=number] {
+    width: 100%; background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 7px 9px; font-size: 14px; outline: none;
+  }
+  select:focus, input:focus { border-color: var(--accent); }
+  .seg { display: flex; gap: 0; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+  .seg button {
+    flex: 1; background: var(--panel-2); color: var(--muted); border: 0; padding: 8px 0;
+    font-size: 13px; cursor: pointer; border-right: 1px solid var(--line);
+  }
+  .seg button:last-child { border-right: 0; }
+  .seg button.on { background: var(--accent); color: #06210f; font-weight: 700; }
+  .preview {
+    display: flex; flex-direction: column; align-items: center; gap: 12px;
+  }
+  .qrbox {
+    background: #fff; border-radius: 12px; padding: 14px; display: flex; align-items: center; justify-content: center;
+    width: 100%; min-height: 280px; overflow: hidden;
+  }
+  .qrbox svg { display: block; max-width: 100%; height: auto; }
+  .meta { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .chip { font: 12px/1 ui-monospace, Menlo, monospace; padding: 5px 8px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); }
+  .chip b { color: var(--accent-2); font-weight: 600; }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; width: 100%; }
+  .btn {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 9px;
+    padding: 8px 13px; font-size: 13px; cursor: pointer; transition: .12s;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.primary { background: var(--accent); color: #06210f; border-color: var(--accent); font-weight: 700; }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .msg { font-size: 13px; color: var(--warn); min-height: 20px; margin-top: 8px; }
+  .msg.err { color: var(--err); }
+  .tip { color: var(--muted); font-size: 12px; margin-top: 18px; line-height: 1.7; }
+  .tip b { color: var(--text); font-weight: 600; }
+  .history { margin-top: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .hist-item { font-size: 12px; padding: 4px 8px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); cursor: pointer; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hist-item:hover { border-color: var(--accent-2); color: var(--accent-2); }
+  .spin { display:inline-block; width:12px; height:12px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%; animation:sp 1s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>二维码自造所 <span style="color:var(--muted);font-size:13px;font-weight:400">· qr-encode</span></h1>
+  <div class="sub">纯本地手写的 QR 码编码器：不打任何外部服务，所有逻辑都在这一页里跑。支持 <code>L/M/Q/H</code> 纠错、版本 1–10（21×21 ~ 57×57），数字/字母数字/UTF-8 字节自动选模式，8 种掩码按罚分择优。</div>
+
+  <div class="grid">
+    <div>
+      <div class="card">
+        <label class="lbl">要编码的内容（支持中文 / URL / 长文本）</label>
+        <textarea id="text" placeholder="输入文本，或粘贴链接…" spellcheck="false">https://github.com/JiangYuxin-Jim/daily-fun-things</textarea>
+        <div class="row">
+          <div class="field">
+            <label class="lbl">纠错等级</label>
+            <div class="seg" id="eccSeg">
+              <button data-ecc="L" title="约 7% 纠错，容量最大">L</button>
+              <button data-ecc="M" class="on" title="约 15% 纠错（默认）">M</button>
+              <button data-ecc="Q" title="约 25% 纠错">Q</button>
+              <button data-ecc="H" title="约 30% 纠错，最耐脏">H</button>
+            </div>
+          </div>
+          <div class="field" style="max-width:110px">
+            <label class="lbl">前景色</label>
+            <input type="color" id="fg" value="#111111" style="width:100%;height:36px;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:2px">
+          </div>
+          <div class="field" style="max-width:110px">
+            <label class="lbl">背景色</label>
+            <input type="color" id="bg" value="#ffffff" style="width:100%;height:36px;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:2px">
+          </div>
+        </div>
+        <div class="msg" id="msg"></div>
+        <div class="history" id="history"></div>
+      </div>
+
+      <div class="tip">
+        <b>小提示</b><br>
+        · 点二维码或「复制 SVG」即可复制，粘贴进 Figma / 文档里是矢量图。<br>
+        · 深色背景上扫不出来时，记得把背景色换回白色——这是扫描器最稳的组合。<br>
+        · 纠错等级越高越「耐脏」，但同样内容需要更大的码；默认 M 适合 90% 场景。
+      </div>
+    </div>
+
+    <div class="card preview">
+      <div class="qrbox" id="qrbox"></div>
+      <div class="meta" id="meta"></div>
+      <div class="btns">
+        <button class="btn primary" id="dlSvg">下载 SVG</button>
+        <button class="btn" id="cpSvg">复制 SVG</button>
+        <button class="btn" id="dlPng">下载 PNG</button>
+        <button class="btn" id="cpText">复制文本</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="core.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var textEl = $('text'), eccEl = $('eccSeg'), msgEl = $('msg');
+  var qrbox = $('qrbox'), metaEl = $('meta'), fgEl = $('fg'), bgEl = $('bg');
+  var state = { ecc: 'M', last: null, history: [] };
+
+  // 历史记录（localStorage 轻量保存最近 8 条）
+  try {
+    var saved = localStorage.getItem('qr_encode_history');
+    if (saved) state.history = JSON.parse(saved).slice(0, 8);
+  } catch (e) {}
+  function pushHistory(t) {
+    if (!t) return;
+    state.history = state.history.filter(function (h) { return h !== t; });
+    state.history.unshift(t);
+    state.history = state.history.slice(0, 8);
+    try { localStorage.setItem('qr_encode_history', JSON.stringify(state.history)); } catch (e) {}
+    renderHistory();
+  }
+  function renderHistory() {
+    $('history').innerHTML = '';
+    state.history.forEach(function (h) {
+      var b = document.createElement('div');
+      b.className = 'hist-item';
+      b.textContent = h;
+      b.title = h;
+      b.onclick = function () { textEl.value = h; render(); };
+      $('history').appendChild(b);
+    });
+  }
+  renderHistory();
+
+  eccEl.addEventListener('click', function (ev) {
+    var btn = ev.target.closest('button[data-ecc]');
+    if (!btn) return;
+    Array.prototype.forEach.call(eccEl.querySelectorAll('button'), function (b) {
+      b.classList.toggle('on', b === btn);
+    });
+    state.ecc = btn.dataset.ecc;
+    render();
+  });
+
+  var timer = null;
+  function schedule() {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(render, 180);
+  }
+  textEl.addEventListener('input', schedule);
+  fgEl.addEventListener('input', render);
+  bgEl.addEventListener('input', render);
+
+  function render() {
+    var text = textEl.value;
+    msgEl.className = 'msg'; msgEl.textContent = '';
+    if (!text) {
+      qrbox.innerHTML = '<div style="color:#999;font-size:13px">输入内容后这里会出现二维码</div>';
+      metaEl.innerHTML = '';
+      state.last = null;
+      return;
+    }
+    try {
+      var qr = QRCore.encode(text, { ecc: state.ecc });
+      state.last = qr;
+      var fg = fgEl.value, bg = bgEl.value;
+      // 亮/暗对比度粗检：前景不能比背景亮
+      function lum(hex) {
+        var r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+        return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      }
+      if (lum(fg) > lum(bg) - 0.15) {
+        msgEl.className = 'msg err';
+        msgEl.textContent = '前景色与背景色对比不足，可能扫不出来（深色底配浅色码通常不可靠）。';
+      }
+      qrbox.innerHTML = QRCore.toSVG(qr, { scale: 10, quiet: 4, dark: fg, light: bg });
+      var modeName = { numeric: '数字', alnum: '字母数字', byte: 'UTF-8 字节' }[qr.mode] || qr.mode;
+      metaEl.innerHTML =
+        '<span class="chip">版本 <b>v' + qr.version + '</b></span>' +
+        '<span class="chip">纠错 <b>' + qr.ecc + '</b></span>' +
+        '<span class="chip">掩码 <b>' + qr.mask + '</b></span>' +
+        '<span class="chip">尺寸 <b>' + qr.size + '×' + qr.size + '</b></span>' +
+        '<span class="chip">模式 <b>' + modeName + '</b></span>' +
+        '<span class="chip">码字 <b>' + qr.codewords + '</b></span>';
+      pushHistory(text);
+    } catch (e) {
+      msgEl.className = 'msg err';
+      msgEl.textContent = '编码失败：' + e.message;
+    }
+  }
+
+  function download(name, blob) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 400);
+  }
+
+  $('dlSvg').onclick = function () {
+    if (!state.last) return;
+    var svg = QRCore.toSVG(state.last, { scale: 10, quiet: 4, dark: fgEl.value, light: bgEl.value });
+    download('qr-' + state.last.version + '-' + state.last.ecc + '.svg', new Blob([svg], { type: 'image/svg+xml' }));
+  };
+
+  $('dlPng').onclick = function () {
+    if (!state.last) return;
+    var qr = state.last, scale = 12, quiet = 4;
+    var n = qr.size, total = (n + quiet * 2) * scale;
+    var cv = document.createElement('canvas');
+    cv.width = total; cv.height = total;
+    var ctx = cv.getContext('2d');
+    ctx.fillStyle = bgEl.value; ctx.fillRect(0, 0, total, total);
+    ctx.fillStyle = fgEl.value;
+    for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) {
+      if (qr.matrix[y][x]) ctx.fillRect((x + quiet) * scale, (y + quiet) * scale, scale, scale);
+    }
+    cv.toBlob(function (blob) { download('qr-' + qr.version + '-' + qr.ecc + '.png', blob); }, 'image/png');
+  };
+
+  $('cpSvg').onclick = function () {
+    if (!state.last) return;
+    var svg = QRCore.toSVG(state.last, { scale: 10, quiet: 4, dark: fgEl.value, light: bgEl.value });
+    copy(svg, 'SVG 已复制');
+  };
+
+  $('cpText').onclick = function () {
+    if (!state.last) return;
+    copy(QRCore.toText(state.last), '字符画已复制');
+  };
+
+  function copy(s, okMsg) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(s).then(function () { flash(okMsg); }, function () { fallbackCopy(s, okMsg); });
+    } else fallbackCopy(s, okMsg);
+  }
+  function fallbackCopy(s, okMsg) {
+    var ta = document.createElement('textarea');
+    ta.value = s; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); flash(okMsg); } catch (e) { flash('复制失败'); }
+    ta.remove();
+  }
+  var flashTimer = null;
+  function flash(t) {
+    msgEl.className = 'msg'; msgEl.style.color = 'var(--accent)'; msgEl.textContent = t;
+    if (flashTimer) clearTimeout(flashTimer);
+    flashTimer = setTimeout(function () { msgEl.textContent = ''; msgEl.style.color = ''; }, 1800);
+  }
+
+  // 初始渲染
+  render();
+})();
+</script>
+</body>
+</html>
