@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cron 排班台 · 多任务日程撞车 / 空窗 / 热力图</title>
+<style>
+  :root{
+    --bg:#0f1117; --panel:#161a22; --panel2:#1d232e; --line:#2a3240;
+    --text:#e8edf5; --dim:#8b97a8; --accent:#7aa2ff; --green:#3ecf8e;
+    --amber:#e2b03c; --red:#f2686b;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100%;background:radial-gradient(1000px 460px at 10% -10%,#1a2740 0,var(--bg) 62%);
+    color:var(--text);font:14px/1.65 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;padding-bottom:48px}
+  header{padding:18px 22px 6px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+  header h1{margin:0;font-size:18px;letter-spacing:.4px}
+  header h1 span{color:var(--accent)}
+  header .sub{color:var(--dim);font-size:12px}
+  .wrap{max-width:1240px;margin:0 auto;padding:0 18px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+  .card h2{margin:0 0 10px;font-size:12px;color:var(--dim);font-weight:600;letter-spacing:.8px;text-transform:uppercase}
+  .cols{display:grid;grid-template-columns:1.45fr 1fr;gap:14px}
+  @media(max-width:900px){.cols{grid-template-columns:1fr}}
+  textarea{width:100%;min-height:150px;resize:vertical;background:var(--bg);color:var(--text);
+    border:1px solid var(--line);border-radius:9px;padding:11px 13px;
+    font:13px/1.85 var(--mono);outline:none;tab-size:2}
+  textarea:focus{border-color:var(--accent)}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+  button{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;
+    padding:5px 12px;font-size:13px;cursor:pointer}
+  button:hover{border-color:var(--accent);color:var(--accent)}
+  .seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .seg button{border:0;border-radius:0;padding:5px 12px;background:transparent;color:var(--dim)}
+  .seg button.on{background:rgba(122,162,255,.18);color:#c2d5ff}
+  .msg{font-size:12.5px;color:var(--dim);margin-left:auto}
+  .hint{font-size:12px;color:var(--dim);margin-top:8px}
+  code{background:rgba(122,162,255,.12);padding:0 4px;border-radius:4px;font:12px var(--mono);color:#b9cdff}
+  .err{border-color:rgba(242,104,107,.45);background:rgba(242,104,107,.08)}
+  .err h2{color:#ff9ea0}
+  .errline{font:12.5px var(--mono);color:#ffb3b4;padding:2px 0}
+  /* 统计卡 */
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  @media(max-width:700px){.stats{grid-template-columns:repeat(2,1fr)}}
+  .stat{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .stat .k{font-size:11px;color:var(--dim);letter-spacing:.5px}
+  .stat .v{font:600 24px/1.2 var(--mono);color:#fff;letter-spacing:.5px}
+  .stat .v.sm{font-size:16px}
+  .stat .v.red{color:#ff9ea0} .stat .v.amber{color:var(--amber)} .stat .v.green{color:var(--green)}
+  /* 热力图 */
+  .heatwrap{overflow-x:auto}
+  table.heat{border-collapse:separate;border-spacing:2px;font:11px var(--mono)}
+  table.heat th{color:var(--dim);font-weight:500;padding:0 3px;text-align:center;min-width:18px}
+  table.heat td{width:26px;height:22px;border-radius:4px;text-align:center;color:#0c1119;
+    background:#1d232e;font-weight:600;cursor:default}
+  table.heat td.z{color:rgba(139,151,168,.45)}
+  .legend{display:flex;gap:6px;align-items:center;font-size:11px;color:var(--dim);margin-top:8px}
+  .legend i{display:inline-block;width:14px;height:12px;border-radius:3px}
+  /* 条形图 */
+  .bars{display:flex;flex-direction:column;gap:6px}
+  .bar{display:flex;align-items:center;gap:8px;font:12px var(--mono)}
+  .bar .nm{width:120px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bar .track{flex:1;height:12px;background:var(--panel2);border-radius:6px;overflow:hidden}
+  .bar .fill{height:100%;border-radius:6px;background:linear-gradient(90deg,rgba(122,162,255,.75),rgba(62,207,142,.75));min-width:2px}
+  .bar .num{width:46px;text-align:right;color:var(--dim)}
+  /* 体检 */
+  ul.issues{margin:0;padding:0;list-style:none;font-size:12.5px}
+  ul.issues li{padding:7px 9px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);margin-bottom:6px}
+  ul.issues .tag{font-size:11px;padding:0 7px;border-radius:999px;margin-right:6px}
+  ul.issues li.red{border-color:rgba(242,104,107,.4)}
+  ul.issues li.red .tag{background:rgba(242,104,107,.18);color:#ff9ea0}
+  ul.issues li.amber{border-color:rgba(226,176,60,.4)}
+  ul.issues li.amber .tag{background:rgba(226,176,60,.16);color:var(--amber)}
+  ul.issues li.info .tag{background:rgba(122,162,255,.14);color:#a8c0ff}
+  ul.issues b{display:block;font-weight:600;margin-bottom:2px}
+  ul.issues .d{color:var(--dim)}
+  .okline{font-size:12.5px;color:var(--green)}
+  /* 撞车排行 */
+  ul.hits{margin:0;padding:0;list-style:none;font:12.5px var(--mono)}
+  ul.hits li{display:flex;gap:10px;align-items:center;padding:5px 8px;border-radius:7px;background:var(--panel2);
+    border:1px solid var(--line);margin-bottom:5px}
+  ul.hits li:hover{border-color:var(--accent)}
+  ul.hits .it{width:86px;color:#c2d5ff}
+  ul.hits .js{color:var(--dim);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  ul.hits .n{color:var(--amber);font-weight:600}
+  .empty{color:var(--dim);font-size:12.5px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Cron 排班<span>台</span></h1>
+  <span class="sub">把一堆定时任务贴进来：看一周热力图 · 揪出同一分钟撞车 · 找最长空窗</span>
+</header>
+
+<div class="wrap">
+
+  <div class="card">
+    <h2>你的计划（每行一条：cron 表达式 | 名字）</h2>
+    <div class="toolbar">
+      <button id="btnSample">换个示例</button>
+      <button id="btnClear">清空</button>
+      <span class="msg" id="msg"></span>
+    </div>
+    <textarea id="plan" spellcheck="false"></textarea>
+    <div class="hint">写法：<code>0 3 * * * | 凌晨备份</code>；<code>#</code> 开头是注释；名字可省。表达式语法同 <code>顺手算 Cron</code>（支持 <code>*/15</code>、<code>1-5</code>、<code>MON-FRI</code>、<code>@daily</code>）。</div>
+  </div>
+
+  <div class="card err" id="errCard" style="display:none">
+    <h2>有行写错了（其余行照常分析）</h2>
+    <div id="errMsg"></div>
+  </div>
+
+  <div class="card">
+    <h2>窗口与统计</h2>
+    <div class="toolbar">
+      <div class="seg" id="winSeg">
+        <button data-d="1">1 天</button>
+        <button data-d="7" class="on">7 天</button>
+        <button data-d="30">30 天</button>
+      </div>
+      <span class="hint" style="margin:0">窗口从今天零点起算（按本机时区）。</span>
+    </div>
+    <div class="stats" id="stats"></div>
+  </div>
+
+  <div class="cols">
+    <div class="card">
+      <h2>热力图 · 一周哪些小时最挤</h2>
+      <div class="heatwrap"><table class="heat" id="heat"></table></div>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div class="card">
+      <h2>体检</h2>
+      <div id="issues"></div>
+    </div>
+  </div>
+
+  <div class="cols">
+    <div class="card">
+      <h2>每条任务的触发次数</h2>
+      <div class="bars" id="bars"></div>
+    </div>
+    <div class="card">
+      <h2>撞车最凶的分钟</h2>
+      <ul class="hits" id="hits"></ul>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>说明</h2>
+    <div class="hint">
+      「撞车」= 同一分钟有 ≥2 个任务起跑，通常会抢同一份数据库连接或磁盘。本工具只做统计推演，不改你的服务器。
+      空窗只统计「事件到事件」的间隔，窗口首尾的半截不算。所有计算都在浏览器本地，不上传任何数据。
+    </div>
+  </div>
+
+</div>
+
+<script src="cron-next.js"></script>
+<script src="core.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var planEl = $('plan'), msg = $('msg'), errCard = $('errCard'), errMsg = $('errMsg');
+  var stats = $('stats'), heatEl = $('heat'), legendEl = $('legend');
+  var issuesEl = $('issues'), barsEl = $('bars'), hitsEl = $('hits');
+  var days = 7;
+
+  var SAMPLES = [
+`# 生产环境 · 每天
+0 3 * * * | 凌晨全量备份
+*/15 * * * * | 埋点采集
+30 9 * * 1-5 | 工作日早报
+0 0 * * * | 日志归档
+0 0 31 * * | 月末结算
+*/5 8-18 * * 1-5 | 看板刷新
+0 3 * * 1 | 周度报表`,
+
+`# 只是把一堆「整点活」堆在一起
+0 0 * * * | 午夜零点
+0 1 * * * | 凌晨一点
+0 * * * * | 每小时健康检查
+*/60 * * * * | 其实等于每小时（撞车！）
+0 0 * * * | 第二个午夜任务
+30 */2 * * * | 每两小时半点
+0 0 1 1 * | 年度归档`,
+
+`# 几乎全空的计划
+0 4 1 * * | 每月 1 号
+30 4 1 * * | 也跟着 4:30 起
+0 0 31 2 * | 永远不触发（2 月 31 日）`
+  ];
+  var sampleIdx = 0;
+
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  var WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+  function heatColor(v, max) {
+    if (!v) return '#1d232e';
+    var r = Math.min(1, v / Math.max(1, max));
+    // 蓝 → 青 → 黄 → 红
+    if (r < 0.34) return 'rgba(122,162,255,' + (0.25 + r * 0.45) + ')';
+    if (r < 0.67) return 'rgba(62,207,142,' + (0.35 + r * 0.4) + ')';
+    if (r < 0.9) return 'rgba(226,176,60,' + (0.45 + r * 0.4) + ')';
+    return 'rgba(242,104,107,' + (0.5 + r * 0.4) + ')';
+  }
+
+  function render() {
+    var text = planEl.value;
+    var plan = CronLoad.parsePlan(text);
+    if (!plan.jobs.length) {
+      stats.innerHTML = '<div class="empty">还没有可用的任务 —— 至少写一行 <code>*/5 * * * * | 名字</code></div>';
+      heatEl.innerHTML = ''; legendEl.innerHTML = ''; issuesEl.innerHTML = '';
+      barsEl.innerHTML = ''; hitsEl.innerHTML = '';
+      errCard.style.display = text.trim() ? '' : 'none';
+      errMsg.innerHTML = plan.errors.map(function (e) {
+        return '<div class="errline">第 ' + e.line + ' 行：' + esc(e.text) + '  → ' + esc(e.msg) + '</div>';
+      }).join('');
+      msg.textContent = '';
+      return;
+    }
+    if (plan.errors.length) {
+      errCard.style.display = '';
+      errMsg.innerHTML = plan.errors.map(function (e) {
+        return '<div class="errline">第 ' + e.line + ' 行：' + esc(e.text) + '  → ' + esc(e.msg) + '</div>';
+      }).join('');
+    } else errCard.style.display = 'none';
+
+    var now = new Date();
+    var res = CronLoad.analyze(plan.jobs, now, days);
+
+    // 统计卡
+    var gapH = res.total ? res.maxGap / 3600000 : 0;
+    var gapTxt = gapH >= 24 ? (gapH / 24).toFixed(1) + ' 天' : gapH.toFixed(1) + ' 小时';
+    stats.innerHTML =
+      '<div class="stat"><div class="k">窗口内总触发</div><div class="v">' + res.total + '</div></div>' +
+      '<div class="stat"><div class="k">占用到分钟数</div><div class="v sm">' + res.distinctMinutes + ' / ' + (days * 1440) + '</div></div>' +
+      '<div class="stat"><div class="k">撞车分钟</div><div class="v sm ' + (res.collisionMinutes ? 'amber' : 'green') + '">' + res.collisionMinutes + '</div></div>' +
+      '<div class="stat"><div class="k">最长空窗</div><div class="v sm ' + (gapH >= 24 ? 'amber' : '') + '">' + (res.total ? gapTxt : '—') + '</div></div>';
+
+    // 热力图：行=日期（最多 14 行显示），列=小时
+    var H = CronLoad.heat(res);
+    var rowsToShow = Math.min(H.length, 14);
+    var maxV = 0;
+    H.forEach(function (row) { row.forEach(function (v) { if (v > maxV) maxV = v; }); });
+    var hh = '<tr><th></th>';
+    for (var h = 0; h < 24; h++) hh += '<th>' + (h % 2 === 0 ? h : '') + '</th>';
+    hh += '</tr>';
+    for (var d = 0; d < rowsToShow; d++) {
+      var dt = new Date(res.from + d * 86400000);
+      hh += '<tr><th style="min-width:52px">' + pad(dt.getMonth() + 1) + '-' + pad(dt.getDate()) + ' ' + WEEK[dt.getDay()].slice(1) + '</th>';
+      for (var h2 = 0; h2 < 24; h2++) {
+        var v = H[d][h2];
+        hh += '<td class="' + (v ? '' : 'z') + '" style="background:' + heatColor(v, maxV) + '" title="' +
+          pad(dt.getMonth() + 1) + '-' + pad(dt.getDate()) + ' ' + pad(h2) + ' 时：' + v + ' 次">' + (v || '·') + '</td>';
+      }
+      hh += '</tr>';
+    }
+    heatEl.innerHTML = hh;
+    legendEl.innerHTML = '<span>冷</span>' + [0, .25, .5, .75, 1].map(function (r) {
+      return '<i style="background:' + heatColor(r * maxV || 1, maxV || 1) + '"></i>';
+    }).join('') + '<span>热（峰值 ' + maxV + ' 次/小时）</span>';
+
+    // 体检
+    var lints = CronLoad.lint(res, plan.jobs);
+    if (!lints.length) issuesEl.innerHTML = '<div class="okline">✓ 这段排班没有明显撞车或空窗问题</div>';
+    else issuesEl.innerHTML = lints.map(function (it) {
+      var tag = it.level === 'red' ? '红' : it.level === 'amber' ? '黄' : '蓝';
+      return '<li class="' + it.level + '"><span class="tag">' + tag + '</span><b>' + esc(it.title) + '</b><span class="d">' + esc(it.detail) + '</span></li>';
+    }).join('');
+
+    // 每条任务次数
+    var maxJob = Math.max.apply(null, res.perJob.concat([1]));
+    barsEl.innerHTML = plan.jobs.map(function (j, i) {
+      var n = res.perJob[i], w = Math.round(n / maxJob * 100);
+      return '<div class="bar"><span class="nm" title="' + esc(j.expr) + '">' + esc(j.name) + '</span>' +
+        '<span class="track"><span class="fill" style="width:' + (n ? Math.max(2, w) : 0) + '%"></span></span>' +
+        '<span class="num">' + n + '</span></div>';
+    }).join('');
+
+    // 撞车排行：取撞车最多的前 6 个分钟
+    var hits = res.minuteKeys.filter(function (k) { return res.buckets[k].length > 1; })
+      .sort(function (a, b) { return res.buckets[b].length - res.buckets[a].length || a - b; })
+      .slice(0, 6);
+    if (!hits.length) hitsEl.innerHTML = '<li><span class="js">没有撞车：任意一分钟都只有 1 个任务在跑</span></li>';
+    else hitsEl.innerHTML = hits.map(function (k) {
+      var arr = res.buckets[k];
+      var names = arr.map(function (i) { return plan.jobs[i].name; }).join(' 、 ');
+      return '<li><span class="it">' + CronLoad.fmtMin(k) + ' ' + WEEK[new Date(k).getDay()].slice(1) + '</span>' +
+        '<span class="js" title="' + esc(names) + '">' + esc(names) + '</span>' +
+        '<span class="n">×' + arr.length + '</span></li>';
+    }).join('');
+
+    msg.textContent = plan.jobs.length + ' 条任务 · ' + days + ' 天窗口';
+  }
+
+  var timer = null;
+  planEl.addEventListener('input', function () {
+    clearTimeout(timer); timer = setTimeout(render, 160);
+  });
+  $('btnSample').addEventListener('click', function () {
+    sampleIdx = (sampleIdx + 1) % SAMPLES.length;
+    planEl.value = SAMPLES[sampleIdx];
+    render();
+  });
+  $('btnClear').addEventListener('click', function () {
+    planEl.value = ''; render();
+  });
+  document.querySelectorAll('#winSeg button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      days = Number(b.getAttribute('data-d'));
+      document.querySelectorAll('#winSeg button').forEach(function (x) { x.classList.remove('on'); });
+      b.classList.add('on');
+      render();
+    });
+  });
+
+  planEl.value = SAMPLES[0];
+  render();
+})();
+</script>
+</body>
+</html>
