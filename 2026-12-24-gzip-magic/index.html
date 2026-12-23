@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>压缩包解剖台 · gzip-magic</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --panel-2: #1e2230; --line: #2a2f3d;
+    --text: #e6e9ef; --muted: #8b93a5; --accent: #4ade80; --accent-2: #22d3ee;
+    --warn: #fbbf24; --err: #f87171; --purple: #a78bfa;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    padding: 28px 18px 70px; }
+  .wrap { max-width: 1060px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: .5px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 22px; }
+  .sub code { color: var(--accent-2); }
+  .drop { border: 2px dashed var(--line); border-radius: 14px; padding: 26px 18px; text-align: center;
+    color: var(--muted); cursor: pointer; transition: .15s; background: var(--panel); }
+  .drop.hot { border-color: var(--accent); color: var(--accent); background: #14251a; }
+  .drop b { color: var(--text); }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 12px 0 0; }
+  button { background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 9px; padding: 7px 13px; font-size: 13px; cursor: pointer; }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 13px;
+    padding: 16px 18px; margin-top: 18px; }
+  .card h2 { font-size: 14px; font-weight: 600; letter-spacing: .5px; color: var(--muted);
+    margin: 0 0 12px; text-transform: uppercase; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 820px) { .grid2 { grid-template-columns: 1fr; } }
+  .kv { display: grid; grid-template-columns: 130px 1fr; gap: 4px 12px; font-size: 13.5px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
+  .ok { color: var(--accent); } .bad { color: var(--err); } .warnc { color: var(--warn); }
+  .hexline { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; line-height: 1.75;
+    overflow-x: auto; white-space: pre; padding: 6px 2px; }
+  .hexline .off { color: #5c6478; }
+  .hexline .sep { color: #3a4152; }
+  .b-id { color: #6b7280; } .b-hdr { color: var(--warn); } .b-opt { color: var(--purple); }
+  .b-data { color: var(--accent-2); } .b-tail { color: var(--err); }
+  .b-id.sel, .b-hdr.sel, .b-opt.sel, .b-data.sel, .b-tail.sel { background: #23313a; border-radius: 2px; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; margin-top: 8px; }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; }
+  .bar { display: flex; height: 26px; border-radius: 7px; overflow: hidden; border: 1px solid var(--line); }
+  .bar div { display: flex; align-items: center; justify-content: center; font-size: 11px; color: #0b0d12;
+    font-weight: 600; white-space: nowrap; overflow: hidden; }
+  .blocks { display: flex; flex-direction: column; gap: 8px; }
+  .blk { display: grid; grid-template-columns: 62px 96px 1fr; gap: 10px; align-items: center;
+    background: var(--panel-2); border-radius: 9px; padding: 7px 11px; font-size: 12.5px; }
+  .blk .n { color: var(--muted); font-family: ui-monospace, monospace; }
+  .blk .t { font-weight: 600; }
+  .blk .d { color: var(--muted); font-family: ui-monospace, monospace; word-break: break-all; }
+  .t-stored { color: var(--warn); } .t-fixed { color: var(--accent); } .t-dynamic { color: var(--purple); }
+  .mini { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  pre.view { background: #0b0d12; border: 1px solid var(--line); border-radius: 9px; padding: 12px;
+    max-height: 360px; overflow: auto; font-size: 12.5px; margin: 0; white-space: pre-wrap; word-break: break-all; }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px;
+    border: 1px solid var(--line); color: var(--muted); margin-left: 6px; }
+  .errbox { background: #2a1618; border: 1px solid #5b2a2e; color: #ffb3b3; border-radius: 10px;
+    padding: 10px 14px; font-size: 13px; margin-top: 14px; }
+  .hidden { display: none; }
+  .statline { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; }
+  .statline b { color: var(--text); font-family: ui-monospace, monospace; }
+  table.len { border-collapse: collapse; font-size: 12px; font-family: ui-monospace, monospace; }
+  table.len td { padding: 1px 6px; border: 1px solid #232836; text-align: center; }
+  table.len td.z { color: #40475a; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>压缩包解剖台</h1>
+  <div class="sub">把 <code>.gz</code> 文件拖进来，逐字节拆开看：gzip 头、DEFLATE 比特流分块、CRC32，<b>解压全用自己手写的纯 JS 实现</b>（不调 DecompressionStream / zlib）</div>
+
+  <div class="drop" id="drop">
+    <b>点这里选文件</b>，或把任意 <code>.gz</code> / <code>.tgz</code> 拖进来<br>
+    <span class="mini">文件只在本地浏览器里算，不会上传</span>
+  </div>
+  <input type="file" id="file" class="hidden" accept=".gz,.tgz,.gzip,application/gzip">
+  <div class="row">
+    <button id="btnDemo">载入演示文件（网页源代码的 gz）</button>
+    <button id="btnSave" disabled>保存解压结果</button>
+    <span class="muted" id="fileName">未选择文件</span>
+  </div>
+
+  <div id="errbox" class="errbox hidden"></div>
+
+  <div id="result" class="hidden">
+    <div class="card">
+      <h2>一眼看</h2>
+      <div class="statline" id="stats"></div>
+    </div>
+
+    <div class="card">
+      <h2>体积对比</h2>
+      <div class="bar" id="bar"></div>
+      <div class="legend">
+        <span><i style="background:#8b93a5"></i>gzip 头</span>
+        <span><i style="background:#a78bfa"></i>可选字段</span>
+        <span><i style="background:#22d3ee"></i>DEFLATE 数据</span>
+        <span><i style="background:#f87171"></i>尾部 8 字节</span>
+      </div>
+      <div class="mini" id="ratioLine"></div>
+    </div>
+
+    <div class="card">
+      <h2>十六进制里看到自己</h2>
+      <div class="hexline" id="hex"></div>
+      <div class="mini">颜色：<span class="b-id">魔数</span> · <span class="b-hdr">头</span> · <span class="b-opt">可选段</span> · <span class="b-data">DEFLATE 流</span> · <span class="b-tail">CRC32 + ISIZE</span>（只显示前 <span id="hexN">256</span> 字节）</div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h2>头部字段（RFC 1952）</h2>
+        <dl class="kv" id="hdr"></dl>
+      </div>
+      <div class="card">
+        <h2>逐块：DEFLATE 比特流</h2>
+        <div class="blocks" id="blocks"></div>
+        <div class="mini" id="dynNote"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>解压结果 <span class="tag" id="viewTag"></span></h2>
+      <div class="row" style="margin-top:0;margin-bottom:10px">
+        <button id="viewText">当文本看</button>
+        <button id="viewHex">当十六进制看</button>
+      </div>
+      <pre class="view" id="view"></pre>
+    </div>
+  </div>
+</div>
+
+<script src="core.js"></script>
+<script>
+(function () {
+  'use strict';
+  var G = window.GzipMagic;
+  var current = null; // { bytes, info }
+
+  var $ = function (id) { return document.getElementById(id); };
+  var drop = $('drop'), fileInput = $('file');
+
+  drop.addEventListener('click', function () { fileInput.click(); });
+  ['dragenter', 'dragover'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('hot'); });
+  });
+  ['dragleave', 'drop'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('hot'); });
+  });
+  drop.addEventListener('drop', function (e) {
+    var f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) readFile(f);
+  });
+  fileInput.addEventListener('change', function () {
+    if (fileInput.files[0]) readFile(fileInput.files[0]);
+  });
+
+  function readFile(f) {
+    var fr = new FileReader();
+    fr.onload = function () { handle(new Uint8Array(fr.result), f.name); };
+    fr.onerror = function () { showErr('读取文件失败'); };
+    fr.readAsArrayBuffer(f);
+  }
+
+  // 演示：把当前页面的 index.html 压成 gz（用浏览器原生压缩只此一处：造演示数据）
+  $('btnDemo').addEventListener('click', function () {
+    var src = document.documentElement.outerHTML;
+    var bytes = new TextEncoder().encode(src);
+    if (typeof CompressionStream === 'undefined') { showErr('此浏览器不支持 CompressionStream，无法造演示文件'); return; }
+    var cs = new CompressionStream('gzip');
+    var w = cs.writable.getWriter();
+    w.write(bytes); w.close();
+    new Response(cs.readable).arrayBuffer().then(function (buf) {
+      handle(new Uint8Array(buf), '演示：本页 HTML 的 gz');
+    }).catch(function () { showErr('造演示文件失败'); });
+  });
+
+  function showErr(msg) {
+    var e = $('errbox'); e.textContent = msg; e.classList.remove('hidden');
+    $('result').classList.add('hidden');
+  }
+
+  function handle(bytes, name) {
+    $('errbox').classList.add('hidden');
+    $('fileName').textContent = name + ' · ' + bytes.length + ' 字节';
+    try {
+      var info = G.parseAndInflate(bytes);
+      current = { bytes: bytes, info: info };
+      render(bytes, info, name);
+      $('result').classList.remove('hidden');
+      $('btnSave').disabled = false;
+    } catch (e) {
+      var partial = null;
+      try { partial = G.parse(bytes); } catch (e2) { }
+      showErr('解析失败：' + (e && e.message ? e.message : String(e)));
+    }
+  }
+
+  function render(bytes, info, name) {
+    var out = info.inflate.out;
+    var ratio = bytes.length / (out.length || 1);
+    $('stats').innerHTML =
+      '<span>压缩后 <b>' + fmt(bytes.length) + '</b></span>' +
+      '<span>解压后 <b>' + fmt(out.length) + '</b></span>' +
+      '<span>压缩比 <b>' + (out.length ? (out.length / bytes.length).toFixed(2) + ' : 1' : '—') + '</b></span>' +
+      '<span>DEFLATE 块 <b>' + info.inflate.blocks.length + '</b></span>' +
+      '<span>' + (info.crcOk ? '<span class="ok">CRC32 ✓</span>' : '<span class="bad">CRC32 ✗</span>') + '</span>' +
+      '<span>' + (info.isizeOk ? '<span class="ok">ISIZE ✓</span>' : '<span class="bad">ISIZE ✗</span>') + '</span>';
+
+    // 体积条
+    var parts = [
+      { n: info.dataStart, c: 'hdr', label: '头' },
+      { n: info.extra ? info.extra.len : 0, c: 'opt', label: '可选' },
+      { n: info.deflateLen, c: 'data', label: 'DEFLATE ' + info.deflateLen + 'B' },
+      { n: 8, c: 'tail', label: '尾' }
+    ];
+    var bar = $('bar'); bar.innerHTML = '';
+    parts.forEach(function (p) {
+      if (p.n <= 0) return;
+      var d = document.createElement('div');
+      d.style.flex = '0 0 ' + (p.n / bytes.length * 100) + '%';
+      var col = p.c === 'hdr' ? '#8b93a5' : p.c === 'opt' ? '#a78bfa' : p.c === 'data' ? '#22d3ee' : '#f87171';
+      d.style.background = col;
+      d.textContent = p.n > bytes.length * 0.06 ? p.label : '';
+      bar.appendChild(d);
+    });
+    $('ratioLine').textContent = '原始 ' + fmt(bytes.length) + ' 字节 → 解压后 ' + fmt(out.length) +
+      ' 字节（' + (ratio >= 1 ? '缩小 ' + (100 - 100 * bytes.length / (out.length || 1)).toFixed(1) + '%' : '膨胀了') + '）';
+
+    // 十六进制
+    var HEXN = 256, hn = Math.min(bytes.length, HEXN);
+    $('hexN').textContent = HEXN;
+    $('hex').innerHTML = hexDump(bytes, 0, hn, info);
+
+    // 头部
+    var h = info.header;
+    var rows = [
+      ['魔数', '1f 8b <span class="ok">✓</span>'],
+      ['CM 压缩方法', h.cm + ' <span class="muted">(8 = deflate)</span>'],
+      ['FLG 标志', '0x' + h.flg.toString(16).padStart(2, '0') + ' ' + (info.flags.length ? '<span class="warnc">' + info.flags.join(', ') + '</span>' : '<span class="muted">无</span>')],
+      ['MTIME', h.mtimeDate ? h.mtimeDate.toLocaleString() + ' <span class="muted">(' + h.mtime + ')</span>' : '<span class="muted">0 = 未记录</span>'],
+      ['XFL', '0x' + h.xfl.toString(16).padStart(2, '0') + ' <span class="muted">' + (h.xfl === 2 ? '最大压缩' : h.xfl === 4 ? '最快' : '默认') + '</span>'],
+      ['OS', h.os + ' <span class="muted">' + osName(h.os) + '</span>'],
+      ['FNAME', info.name ? '<span class="warnc">' + esc(info.name) + '</span>' : '<span class="muted">—</span>'],
+      ['FCOMMENT', info.comment ? esc(info.comment) : '<span class="muted">—</span>'],
+      ['FEXTRA', info.extra ? info.extra.len + ' 字节' : '<span class="muted">—</span>'],
+      ['DEFLATE 起点', '字节 ' + info.dataStart],
+      ['DEFLATE 长度', fmt(info.deflateLen) + ' 字节'],
+      ['CRC32', '0x' + info.crcRead.toString(16).padStart(8, '0') + (info.crcOk ? ' <span class="ok">✓ 与解压结果吻合</span>' : ' <span class="bad">✗ 实际 0x' + info.crcCalc.toString(16).padStart(8, '0') + '</span>')],
+      ['ISIZE', fmt(info.isize) + ' 字节' + (info.isizeOk ? ' <span class="ok">✓</span>' : ' <span class="bad">✗ 实际 ' + out.length + '</span>')]
+    ];
+    $('hdr').innerHTML = rows.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('');
+
+    // 块列表
+    var bl = $('blocks'); bl.innerHTML = '';
+    var dynNote = [];
+    info.inflate.blocks.forEach(function (b, i) {
+      var tname = ['stored', 'fixed', 'dynamic'][b.type];
+      var div = document.createElement('div');
+      div.className = 'blk';
+      var detail;
+      if (b.type === 0) detail = '原样 ' + b.bytes + ' 字节';
+      else detail = '字面量 ' + b.literals + ' · 回溯 ' + b.matches + ' 次（复制出 ' + b.matchedBytes + ' 字节）';
+      div.innerHTML = '<span class="n">#' + (i + 1) + (b.final ? ' 末块' : '') + '</span>' +
+        '<span class="t t-' + tname + '">' + tname + '</span>' +
+        '<span class="d">' + detail + '<br>比特 ' + b.startBit + '→' + b.endBit + ' · 产出 ' + fmt(b.bytes) + ' 字节</span>';
+      bl.appendChild(div);
+      if (b.type === 2) dynNote.push('块 #' + (i + 1) + ' 动态码表：' + b.dynamicHeader.hlit + ' 个字面量码 + ' + b.dynamicHeader.hdist + ' 个距离码，码长表用 ' + b.dynamicHeader.hclen + ' 项');
+      if (b.type === 0) dynNote.push('块 #' + (i + 1) + ' 是 stored 原样块（几乎不可压缩时会这样）');
+    });
+    $('dynNote').innerHTML = dynNote.join('<br>');
+
+    // 结果视图
+    current.view = 'text';
+    renderView();
+  }
+
+  function renderView() {
+    if (!current) return;
+    var out = current.info.inflate.out;
+    var v = $('view');
+    if (current.view === 'text') {
+      $('viewTag').textContent = '文本';
+      var txt = new TextDecoder('utf-8', { fatal: false }).decode(out.slice(0, 200000));
+      // 可打印率太低就提示
+      var printable = 0, n = Math.min(txt.length, 4000);
+      for (var i = 0; i < n; i++) { var c = txt.charCodeAt(i); if (c === 9 || c === 10 || c === 13 || c >= 32) printable++; }
+      if (n > 0 && printable / n < 0.9) {
+        v.textContent = '⚠ 看起来不是纯文本（可打印字符 ' + (printable / n * 100).toFixed(0) + '%）。已按 UTF-8 强制解码显示前段，建议切到「十六进制看」。\n\n' + txt.slice(0, 2000);
+      } else {
+        v.textContent = txt + (out.length > 200000 ? '\n\n…（只显示前 200KB，共 ' + fmt(out.length) + ' 字节）' : '');
+      }
+    } else {
+      $('viewTag').textContent = '十六进制';
+      v.textContent = hexText(out, 0, Math.min(out.length, 4096));
+    }
+  }
+  $('viewText').addEventListener('click', function () { if (current) { current.view = 'text'; renderView(); } });
+  $('viewHex').addEventListener('click', function () { if (current) { current.view = 'hex'; renderView(); } });
+  $('btnSave').addEventListener('click', function () {
+    if (!current) return;
+    var out = current.info.inflate.out;
+    var blob = new Blob([out], { type: 'application/octet-stream' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'decompressed.bin';
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+  });
+
+  function cls(pos, info) {
+    if (pos < 2) return 'b-id';
+    if (pos < info.dataStart) return 'b-hdr';
+    if (pos >= info.dataEnd) return 'b-tail';
+    return 'b-data';
+  }
+
+  function hexDump(bytes, start, end, info) {
+    var lines = [];
+    for (var off = start; off < end; off += 16) {
+      var s = '<span class="off">' + off.toString(16).padStart(8, '0') + '</span>  ';
+      for (var i = 0; i < 16; i++) {
+        var p = off + i;
+        if (p >= end) { s += '   '; continue; }
+        s += '<span class="' + cls(p, info) + '">' + bytes[p].toString(16).padStart(2, '0') + '</span> ';
+        if (i === 7) s += '<span class="sep">│ </span>';
+      }
+      s += ' │ ';
+      for (var j = 0; j < 16 && off + j < end; j++) {
+        var b = bytes[off + j];
+        s += (b >= 32 && b < 127) ? esc(String.fromCharCode(b)) : '<span class="sep">·</span>';
+      }
+      lines.push(s);
+    }
+    return lines.join('\n');
+  }
+
+  function hexText(bytes, start, end) {
+    var lines = [];
+    for (var off = start; off < end; off += 16) {
+      var h = [];
+      for (var i = 0; i < 16 && off + i < end; i++) h.push(bytes[off + i].toString(16).padStart(2, '0'));
+      lines.push(off.toString(16).padStart(8, '0') + '  ' + h.join(' '));
+    }
+    return lines.join('\n');
+  }
+
+  function fmt(n) { return n <= 10240 ? n + ' B' : (n / 1024).toFixed(1) + ' KB'; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function osName(o) {
+    return { 0: 'FAT', 3: 'Unix', 7: 'Macintosh', 10: 'NTFS', 11: 'NTFS', 255: '未知' }[o] || '未知';
+  }
+})();
+</script>
+</body>
+</html>
