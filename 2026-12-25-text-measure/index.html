@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文本量具 · 量字 / 量行 / 量换行</title>
+<style>
+  :root{
+    --bg:#0f1117;--panel:#161a22;--panel2:#1d232e;--line:#2a3240;
+    --text:#e8edf5;--dim:#8b97a8;--accent:#7aa2ff;--green:#3ecf8e;
+    --amber:#e2b03c;--red:#f2686b;--violet:#b58cff;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100%;background:radial-gradient(1000px 460px at 10% -10%,#1a2740 0,var(--bg) 62%);
+    color:var(--text);font:14px/1.65 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;padding-bottom:48px}
+  header{padding:18px 22px 6px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+  header h1{margin:0;font-size:18px;letter-spacing:.4px}
+  header h1 span{color:var(--accent)}
+  header .sub{color:var(--dim);font-size:12px}
+  .wrap{max-width:1240px;margin:0 auto;padding:0 18px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+  .card h2{margin:0 0 10px;font-size:12px;color:var(--dim);font-weight:600;letter-spacing:.8px;text-transform:uppercase}
+  .cols{display:grid;grid-template-columns:1.15fr .85fr;gap:14px;align-items:start}
+  @media(max-width:940px){.cols{grid-template-columns:1fr}}
+  textarea{width:100%;min-height:220px;background:var(--bg);color:var(--text);border:1px solid var(--line);
+    border-radius:9px;padding:10px 12px;font:13px/1.75 var(--mono);resize:vertical;outline:none}
+  textarea:focus{border-color:var(--accent)}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+  button{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;
+    padding:5px 12px;font-size:13px;cursor:pointer}
+  button:hover{border-color:var(--accent);color:var(--accent)}
+  .msg{font-size:12.5px;color:var(--dim);margin-left:auto}
+  .grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+  .stat{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+  .stat .k{font-size:11px;color:var(--dim);letter-spacing:.4px}
+  .stat .v{font:600 19px/1.3 var(--mono);color:var(--text)}
+  .stat .v small{font-size:11px;color:var(--dim);font-weight:400;margin-left:3px}
+  .stat.hi .v{color:var(--accent)}
+  .bar{height:8px;border-radius:6px;background:var(--panel2);overflow:hidden;border:1px solid var(--line);margin-top:8px}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--violet))}
+  .bar.lim i{background:linear-gradient(90deg,var(--green),var(--accent))}
+  .rowline{display:flex;gap:10px;align-items:baseline;padding:3px 0;border-bottom:1px dashed rgba(42,50,64,.7);font:12.5px/1.6 var(--mono)}
+  .rowline:last-child{border-bottom:0}
+  .rowline .no{color:var(--dim);min-width:34px;text-align:right;font-size:11px}
+  .rowline .w{min-width:52px;text-align:right;color:var(--accent);font-weight:600}
+  .rowline .w.over{color:var(--red)}
+  .rowline .tx{color:var(--text);white-space:pre;overflow:hidden;text-overflow:ellipsis}
+  .issues{display:flex;flex-direction:column;gap:6px}
+  .iss{display:flex;gap:8px;align-items:baseline;background:var(--panel2);border-left:3px solid var(--line);
+    border-radius:0 8px 8px 0;padding:5px 10px;font-size:12.5px}
+  .iss.err{border-left-color:var(--red)}
+  .iss.warn{border-left-color:var(--amber)}
+  .iss.info{border-left-color:var(--accent)}
+  .iss .tag{font:11px var(--mono);color:var(--dim);min-width:58px}
+  .iss .txt{flex:1}
+  .pill{display:inline-block;font:11px var(--mono);background:var(--panel2);border:1px solid var(--line);
+    border-radius:20px;padding:1px 9px;color:var(--dim);cursor:pointer}
+  .pill:hover{border-color:var(--accent);color:var(--accent)}
+  .foldbox{margin-top:8px;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:9px 11px;
+    font:12px/1.75 var(--mono);white-space:pre-wrap;word-break:break-all}
+  .foldbox .ruler{color:var(--dim);font-size:11px;display:block;margin-bottom:4px}
+  .sec{font-size:12px;color:var(--dim);margin:14px 0 6px;letter-spacing:.6px}
+  .empty{color:var(--dim);font-size:12.5px}
+  .samples{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .samples button{font-size:12px;padding:3px 9px}
+  .kbd{font:11px var(--mono);color:var(--dim);border:1px solid var(--line);border-radius:5px;padding:0 5px}
+</style>
+</head>
+<body>
+<header>
+  <h1>文本量具 <span>measure</span></h1>
+  <span class="sub">量字 / 量行 / 量换行 —— 中文按 2 列算，不联网，不传字</span>
+</header>
+
+<div class="wrap">
+  <div class="cols">
+    <div>
+      <div class="card">
+        <h2>把内容贴进来</h2>
+        <textarea id="src" spellcheck="false" placeholder="贴一段文本 / 一段代码注释 / 一段标题……"></textarea>
+        <div class="samples">
+          <button data-s="0">示例：一段短文</button>
+          <button data-s="1">示例：排得很乱</button>
+          <button data-s="2">示例：中英混排</button>
+          <button data-s="3">清空</button>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="card">
+        <h2>量出来是这样</h2>
+        <div class="grid2" id="stats"></div>
+        <div class="sec">最宽那一行（≤ <span id="limval">40</span> 列？）</div>
+        <div class="bar" id="limitbar"><i style="width:0%"></i></div>
+        <div class="sec">折行预览（每 <input id="limIn" type="number" min="8" max="200" value="40"
+          style="width:56px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:2px 5px;font:12px var(--mono)"> 列）</div>
+        <div class="foldbox" id="fold"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>排版体检 <span class="pill" id="issueMeta"></span></h2>
+    <div class="issues" id="issues"></div>
+  </div>
+
+  <div class="card">
+    <h2>逐行明细（宽度 = 显示列）</h2>
+    <div id="rows"></div>
+  </div>
+</div>
+
+<script src="core.js"></script>
+<script>
+(function () {
+  var SAMPLES = [
+    '把文字贴进来，量具就开始了。\n\n它会告诉你：这一段有多少列、几行、最长的那条有多宽，\n以及——有没有中文标点独自漂在最后一行。\n\n（中文一个字占两列，英文一个字母占一列，混排之后很容易看走眼。）',
+    '标题\n，\n这一段有中文,却用了半角逗号\n   缩进四个空格\n \t混着 Tab 的缩进\n最后一行还留着两个空格  \n',
+    '前端工程师最常犯的错：以为 20 个汉字就是 20 个字符。\n其实它是 40 列。\nEmoji 😀 也占 2 列，别问，问就是 CJK 宽字符表。'
+  ];
+
+  var elSrc = document.getElementById('src');
+  var elStats = document.getElementById('stats');
+  var elIssues = document.getElementById('issues');
+  var elRows = document.getElementById('rows');
+  var elFold = document.getElementById('fold');
+  var elLim = document.getElementById('limIn');
+  var elLimVal = document.getElementById('limval');
+  var elLimitBar = document.getElementById('limitbar').querySelector('i');
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function statBox(k, v, unit, hi) {
+    return '<div class="stat' + (hi ? ' hi' : '') + '"><div class="k">' + k + '</div><div class="v">' +
+      v + (unit ? '<small>' + unit + '</small>' : '') + '</div></div>';
+  }
+
+  function render() {
+    var text = elSrc.value;
+    var s = Measure.stats(text);
+    var lim = parseInt(elLim.value, 10) || 40;
+    elLimVal.textContent = lim;
+
+    elStats.innerHTML =
+      statBox('行数', s.lineCount, '行', true) +
+      statBox('显示列宽（整段）', s.displayWidth, '列', true) +
+      statBox('最宽一行', s.maxWidth, '列') +
+      statBox('平均行宽', s.avgWidth, '列') +
+      statBox('字符数', s.chars, '个') +
+      statBox('中文字数', s.cjk, '字');
+
+    var pct = Math.min(100, lim ? s.maxWidth / lim * 100 : 0);
+    elLimitBar.style.width = pct.toFixed(0) + '%';
+    elLimitBar.style.background = s.maxWidth > lim
+      ? 'linear-gradient(90deg,var(--amber),var(--red))'
+      : 'linear-gradient(90deg,var(--green),var(--accent))';
+
+    // 折行预览：用最宽那一行（没有就用空）
+    var target = s.maxLine;
+    if (!target && s.lines.length) target = s.lines[0];
+    var parts = Measure.wrapAt(target, lim);
+    elFold.innerHTML = parts.length
+      ? '<span class="ruler">最宽那一行被切成 ' + parts.length + ' 段（每段 ' + lim + ' 列）</span>' +
+        parts.map(function (p) {
+          return esc(p.text) + '  <span style="color:var(--dim)">… ' + p.width + '列</span>';
+        }).join('\n')
+      : '<span class="empty">没有内容</span>';
+
+    // 排版体检
+    if (!s.issues.length) {
+      elIssues.innerHTML = '<div class="empty">干净，没揪到毛病。</div>';
+    } else {
+      elIssues.innerHTML = s.issues.map(function (it) {
+        return '<div class="iss ' + it.level + '">' +
+          '<span class="tag">第 ' + it.line + ' 行' + (it.col ? ' · 第 ' + it.col + ' 列' : '') + '</span>' +
+          '<span class="txt">' + esc(it.msg) + '</span></div>';
+      }).join('');
+    }
+    document.getElementById('issueMeta').textContent = s.issueCount ? s.issueCount + ' 条' : '全部通过';
+
+    // 逐行明细（最多显示 200 行，防止超长文本卡）
+    var rows = [];
+    var maxN = Math.min(s.lines.length, 200);
+    for (var i = 0; i < maxN; i++) {
+      var w = s.widths[i];
+      rows.push('<div class="rowline"><span class="no">' + (i + 1) + '</span>' +
+        '<span class="w' + (w > lim ? ' over' : '') + '">' + w + '</span>' +
+        '<span class="tx">' + esc(s.lines[i] || ' ') + '</span></div>');
+    }
+    if (s.lines.length > maxN) rows.push('<div class="empty">……还有 ' + (s.lines.length - maxN) + ' 行未显示</div>');
+    elRows.innerHTML = rows.length ? rows.join('') : '<div class="empty">还没有内容</div>';
+  }
+
+  elSrc.addEventListener('input', render);
+  elLim.addEventListener('input', render);
+
+  Array.prototype.forEach.call(document.querySelectorAll('.samples button'), function (b) {
+    b.addEventListener('click', function () {
+      var i = b.getAttribute('data-s');
+      if (i === '3') { elSrc.value = ''; }
+      else { elSrc.value = SAMPLES[parseInt(i, 10)]; }
+      render();
+      elSrc.focus();
+    });
+  });
+
+  elSrc.value = SAMPLES[0];
+  render();
+})();
+</script>
+</body>
+</html>
