@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>链接体检 · link-audit</title>
+<style>
+  :root{
+    --bg:#0f1117;--panel:#161a22;--panel2:#1d232e;--line:#2a3240;
+    --text:#e8edf5;--dim:#8b97a8;--accent:#7aa2ff;--green:#3ecf8e;
+    --amber:#e2b03c;--red:#f2686b;--violet:#b58cff;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100%;background:radial-gradient(1000px 460px at 10% -10%,#1a2740 0,var(--bg) 62%);
+    color:var(--text);font:14px/1.65 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;padding-bottom:48px}
+  header{padding:18px 22px 6px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+  header h1{margin:0;font-size:18px;letter-spacing:.4px}
+  header h1 span{color:var(--accent)}
+  header .sub{color:var(--dim);font-size:12px}
+  .wrap{max-width:1240px;margin:0 auto;padding:0 18px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+  .card h2{margin:0 0 10px;font-size:12px;color:var(--dim);font-weight:600;letter-spacing:.8px;text-transform:uppercase}
+  .cols{display:grid;grid-template-columns:1.05fr .95fr;gap:14px;align-items:start}
+  @media(max-width:940px){.cols{grid-template-columns:1fr}}
+  textarea{width:100%;min-height:300px;resize:vertical;background:var(--bg);color:var(--text);
+    border:1px solid var(--line);border-radius:9px;padding:10px 12px;font:13px/1.7 var(--mono);outline:none}
+  textarea:focus{border-color:var(--accent)}
+  .samples{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  button{font-size:12px;padding:4px 10px;background:var(--panel2);color:var(--text);
+    border:1px solid var(--line);border-radius:7px;cursor:pointer}
+  button:hover{border-color:var(--accent);color:var(--accent)}
+  .statgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+  .statgrid .b{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 9px}
+  .statgrid .b .k{font-size:11px;color:var(--dim);margin-bottom:2px}
+  .statgrid .b .v{font:18px/1.1 var(--mono);font-weight:600}
+  .statgrid .b .v.z{color:var(--dim)}
+  .statgrid .b .v.red{color:var(--red)}
+  .pill{font:11px var(--mono);color:var(--dim);border:1px solid var(--line);border-radius:12px;padding:1px 8px}
+  .linkview{display:flex;flex-direction:column;gap:7px;max-height:260px;overflow:auto;padding-right:3px}
+  .lv{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:12.5px;display:flex;gap:8px;align-items:baseline}
+  .lv .ln{color:var(--dim);font:11px var(--mono);min-width:42px}
+  .lv .tag{font:10px var(--mono);border-radius:5px;padding:0 6px;border:1px solid var(--line);color:var(--dim)}
+  .lv .tag.img{border-color:var(--amber);color:var(--amber)}
+  .lv .tag.ext{border-color:var(--accent);color:var(--accent)}
+  .lv .tag.anc{border-color:var(--violet);color:var(--violet)}
+  .lv .u{font:12px var(--mono);word-break:break-all;color:var(--text)}
+  .lv .t{color:var(--dim)}
+  .issues{display:flex;flex-direction:column;gap:7px}
+  .iss{display:flex;gap:8px;align-items:baseline;background:var(--panel2);border-left:3px solid var(--line);
+    border-radius:0 8px 8px 0;padding:5px 10px;font-size:12.5px}
+  .iss.err{border-left-color:var(--red)}
+  .iss.warn{border-left-color:var(--amber)}
+  .iss.info{border-left-color:var(--accent)}
+  .iss .tag{font:11px var(--mono);color:var(--dim);min-width:62px}
+  .iss .txt{flex:1}
+  .iss .u{font:11px var(--mono);color:var(--dim);word-break:break-all}
+  .empty{color:var(--dim);font-size:12.5px}
+  .toc{display:flex;flex-direction:column;gap:3px;font:12px var(--mono);color:var(--dim)}
+  .toc .h1{color:var(--text);font-weight:600}
+  .toc .h3,.toc .h4,.toc .h5,.toc .h6{color:var(--dim)}
+  .toc .sl{color:var(--violet)}
+  .hero{display:flex;align-items:baseline;gap:10px;margin-bottom:10px}
+  .hero .score{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums}
+  .hero .score.g{color:var(--green)} .hero .score.y{color:var(--amber)} .hero .score.r{color:var(--red)}
+  .hero .verdict{color:var(--dim);font-size:12.5px}
+  .bar{height:7px;background:var(--bg);border:1px solid var(--line);border-radius:6px;overflow:hidden;margin-top:8px}
+  .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .15s}
+  details summary{cursor:pointer;font-size:12px;color:var(--dim)}
+</style>
+</head>
+<body>
+<header>
+  <h1>链接体检 <span>link-audit</span></h1>
+  <span class="sub">贴 Markdown，揪死锚点 / 重复标题 / 空链接 —— 纯本地，不外发请求</span>
+</header>
+
+<div class="wrap">
+  <div class="cols">
+    <div>
+      <div class="card">
+        <h2>你的 Markdown</h2>
+        <textarea id="src" spellcheck="false" placeholder="把一段 Markdown 贴进来……"></textarea>
+        <div class="samples">
+          <button data-s="0">示例：问题文档</button>
+          <button data-s="1">示例：干净文档</button>
+          <button data-s="2">示例：大目录</button>
+          <button data-s="3">清空</button>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="card">
+        <h2>体检总览</h2>
+        <div class="hero">
+          <span class="score" id="score">100</span>
+          <span class="verdict" id="verdict">还没有内容</span>
+        </div>
+        <div class="statgrid" id="stats"></div>
+        <div class="bar"><i id="healthbar"></i></div>
+      </div>
+      <div class="card">
+        <h2>体检条目 <span class="pill" id="issueMeta">0 条</span></h2>
+        <div class="issues" id="issues"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="cols">
+    <div class="card">
+      <h2>抽到的链接（点一下复制地址）</h2>
+      <div class="linkview" id="links"></div>
+    </div>
+    <div class="card">
+      <h2>标题与锚点（GitHub slug 规则）</h2>
+      <div class="toc" id="toc"></div>
+      <details style="margin-top:10px"><summary>锚点允许规则说明</summary>
+        <div class="empty" style="margin-top:6px">小写 → 去标点（保留字母数字中文连字符下划线） → 空格变 <span class="pill">-</span>；
+        标题重名时 GitHub 会追加 <span class="pill">-1</span> / <span class="pill">-2</span>，本工具照此判断。</div>
+      </details>
+    </div>
+  </div>
+</div>
+
+<script src="core.js"></script>
+<script>
+(function () {
+  var SAMPLES = [
+    '# 使用指南\n\n[开始](#安装)  ← 锚点写错了\n[空]()  ← 空链接\n[更多][more]\n[重复](#安装)\n[js](javascript:void(0))\n\n## 安装\n\n### 安装\n\n![图](img/a.png)\n\n[more]: https://example.com\n',
+    '# 标题\n\n这是一段 [正常的链接](https://example.com) 和一个 [正确的锚点](#标题)。\n\n![远程图](https://example.com/a.png)\n',
+    '# 目录\n\n## 一、产品\n### 1. 功能\n### 2. 价格\n## 二、技术\n### 1. 架构\n### 2. 部署\n## 三、关于\n\n[跳到架构](#1-架构)\n[回顶部](#目录)\n[不存在的](#找不到)\n'
+  ];
+
+  var elSrc = document.getElementById('src');
+  var elStats = document.getElementById('stats');
+  var elIssues = document.getElementById('issues');
+  var elLinks = document.getElementById('links');
+  var elToc = document.getElementById('toc');
+  var elScore = document.getElementById('score');
+  var elVerdict = document.getElementById('verdict');
+  var elMeta = document.getElementById('issueMeta');
+  var elBar = document.getElementById('healthbar');
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function box(k, v, cls) {
+    return '<div class="b"><div class="k">' + k + '</div><div class="v ' + (cls || '') + '">' + v + '</div></div>';
+  }
+
+  function render() {
+    var text = elSrc.value;
+    var r = LinkAudit.audit(text);
+
+    // 健康分：错误 -12，警告 -6，提示 -2，下限 0
+    var score = 100 - r.errors * 12 - r.warns * 6 - r.infos * 2;
+    if (score < 0) score = 0;
+    elScore.textContent = score;
+    elScore.className = 'score ' + (score >= 90 ? 'g' : score >= 70 ? 'y' : 'r');
+    elVerdict.textContent = r.links.length === 0 && r.issues.length === 0
+      ? '还没有内容'
+      : (r.errors ? '有 ' + r.errors + ' 个必须修的问题' : r.warns ? '有 ' + r.warns + ' 个建议修的问题' : (r.infos ? '基本干净，' + r.infos + ' 条提示' : '干净，没问题'));
+    elBar.style.width = score + '%';
+    elBar.style.background = score >= 90 ? 'var(--green)' : score >= 70 ? 'var(--amber)' : 'var(--red)';
+
+    elStats.innerHTML =
+      box('链接', r.counts.total, r.counts.total ? '' : 'z') +
+      box('外链', r.counts.external, r.counts.external ? '' : 'z') +
+      box('页内锚点', r.counts.anchor, r.counts.anchor ? '' : 'z') +
+      box('图片', r.counts.image, r.counts.image ? '' : 'z') +
+      box('错误', r.errors, r.errors ? 'red' : 'z') +
+      box('警告', r.warns, r.warns ? '' : 'z');
+
+    // 体检条目
+    if (!r.issues.length) {
+      elIssues.innerHTML = r.links.length ? '<div class="empty">干净，没揪到毛病。</div>' : '<div class="empty">贴点 Markdown 进来看看。</div>';
+    } else {
+      elIssues.innerHTML = r.issues.map(function (it) {
+        return '<div class="iss ' + it.level + '">' +
+          '<span class="tag">第 ' + it.line + ' 行</span>' +
+          '<span class="txt">' + esc(it.msg) + (it.url ? ' <span class="u">' + esc(it.url) + '</span>' : '') + '</span>' +
+          '<span class="tag">' + it.code + '</span></div>';
+      }).join('');
+    }
+    elMeta.textContent = r.issues.length ? r.issues.length + ' 条' : '全部通过';
+
+    // 链接列表
+    elLinks.innerHTML = r.links.length ? r.links.map(function (l) {
+      var tag = l.kind === 'image' ? '<span class="tag img">图</span>'
+        : l.isExternal ? '<span class="tag ext">外链</span>'
+        : (l.url.charAt(0) === '#' ? '<span class="tag anc">锚点</span>' : '<span class="tag">本地</span>');
+      return '<div class="lv" data-url="' + esc(l.url) + '">' + tag +
+        '<span class="ln">L' + l.line + '</span>' +
+        '<span class="u">' + esc(l.url || '(空)') + '</span>' +
+        (l.text ? '<span class="t">— ' + esc(l.text) + '</span>' : '') + '</div>';
+    }).join('') : '<div class="empty">这一篇里没有链接。</div>';
+
+    // 标题与锚点
+    elToc.innerHTML = r.headings.length ? r.headings.map(function (h) {
+      return '<div class="h' + h.level + '" style="padding-left:' + ((h.level - 1) * 12) + 'px">' +
+        '#' + h.level + ' ' + esc(h.text) + '  <span class="sl">#' + esc(h.slug) + '</span></div>';
+    }).join('') : '<div class="empty">没有标题。</div>';
+  }
+
+  // 点击链接行复制地址
+  elLinks.addEventListener('click', function (e) {
+    var row = e.target.closest ? e.target.closest('.lv') : null;
+    if (!row) return;
+    var url = row.getAttribute('data-url') || '';
+    if (navigator.clipboard && url) {
+      navigator.clipboard.writeText(url).then(function () {
+        row.style.borderColor = 'var(--accent)';
+        setTimeout(function () { row.style.borderColor = ''; }, 500);
+      }).catch(function () {});
+    }
+  });
+
+  elSrc.addEventListener('input', render);
+
+  Array.prototype.forEach.call(document.querySelectorAll('.samples button'), function (b) {
+    b.addEventListener('click', function () {
+      var i = b.getAttribute('data-s');
+      elSrc.value = i === '3' ? '' : SAMPLES[parseInt(i, 10)];
+      render();
+      elSrc.focus();
+    });
+  });
+
+  elSrc.value = SAMPLES[0];
+  render();
+})();
+</script>
+</body>
+</html>
