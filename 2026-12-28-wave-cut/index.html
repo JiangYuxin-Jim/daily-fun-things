@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>音频裁剪台 · wave-cut</title>
+<style>
+  :root{
+    --bg:#0d1014;--panel:#141920;--panel2:#1b222c;--line:#27303c;
+    --text:#e7edf4;--dim:#8794a6;--accent:#5ee0b0;--amber:#e8b34a;
+    --red:#f2686b;--violet:#b58cff;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100%;background:radial-gradient(900px 420px at 20% -10%,#16303a 0,#0d1014 65%);
+    color:var(--text);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;padding-bottom:40px}
+  header{padding:18px 22px 8px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+  header h1{margin:0;font-size:18px;letter-spacing:.4px}
+  header h1 span{color:var(--accent)}
+  header .sub{color:var(--dim);font-size:12px}
+  .wrap{max-width:1160px;margin:0 auto;padding:0 18px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+  .card h2{margin:0 0 10px;font-size:12px;color:var(--dim);font-weight:600;letter-spacing:.8px;text-transform:uppercase}
+  button{font-size:12.5px;padding:5px 11px;background:var(--panel2);color:var(--text);
+    border:1px solid var(--line);border-radius:7px;cursor:pointer}
+  button:hover{border-color:var(--accent);color:var(--accent)}
+  button.primary{background:#12463a;border-color:#2c7a63;color:#9ff0d4}
+  button.danger:hover{border-color:var(--red);color:var(--red)}
+  .drop{border:1.5px dashed var(--line);border-radius:12px;padding:26px;text-align:center;color:var(--dim);cursor:pointer}
+  .drop.over{border-color:var(--accent);color:var(--accent);background:#0f2019}
+  .drop strong{color:var(--text)}
+  .meta{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:10px}
+  .meta .m{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 9px}
+  .meta .m .k{font-size:11px;color:var(--dim)}
+  .meta .m .v{font:14px/1.2 var(--mono);margin-top:2px;word-break:break-all}
+  .wavewrap{position:relative;background:#0a0d11;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  canvas{display:block;width:100%;height:170px;cursor:crosshair}
+  .selrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;font:12.5px var(--mono);color:var(--dim)}
+  .selrow b{color:var(--text)}
+  .seglist{display:flex;flex-direction:column;gap:6px;max-height:210px;overflow:auto}
+  .seg{display:flex;gap:10px;align-items:center;background:var(--panel2);border-left:3px solid var(--accent);
+    border-radius:0 8px 8px 0;padding:5px 10px;font:12.5px var(--mono)}
+  .seg .no{color:var(--dim);min-width:22px}
+  .seg .t{color:var(--text)}
+  .seg .d{color:var(--dim)}
+  .seg .sp{flex:1}
+  .seg .x{color:var(--dim);cursor:pointer;border:none;background:none;padding:0 4px}
+  .seg .x:hover{color:var(--red)}
+  .iss{font-size:12.5px;color:var(--amber);margin-top:6px}
+  .hint{color:var(--dim);font-size:12.5px;margin:0 0 10px}
+  .rowbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  a.dl{display:inline-block;font:12.5px var(--mono);padding:5px 11px;border-radius:7px;
+    background:#12463a;border:1px solid #2c7a63;color:#9ff0d4;text-decoration:none}
+  .empty{color:var(--dim);font-size:12.5px}
+  label.chk{font-size:12.5px;color:var(--dim);display:flex;align-items:center;gap:5px}
+  audio{width:100%;margin-top:10px;height:34px;filter:invert(.92) hue-rotate(170deg)}
+</style>
+</head>
+<body>
+<header>
+  <h1>音频裁剪台 · <span>wave-cut</span></h1>
+  <span class="sub">纯 JS 解析 WAV · 拖入即裁 · 导出还是 WAV</span>
+</header>
+<div class="wrap">
+
+  <div class="card">
+    <h2>① 拖入 WAV 文件</h2>
+    <div class="drop" id="drop">
+      把 <strong>.wav</strong> 拖进来 · 或 <strong>点击选择</strong>
+      <div style="font-size:12px;margin-top:4px">PCM 8/16/24/32-bit · float 32-bit · 多声道（波形看第一声道）</div>
+    </div>
+    <input type="file" id="file" accept=".wav,audio/wav" style="display:none">
+    <div class="meta" id="meta" style="display:none"></div>
+  </div>
+
+  <div class="card" id="waveCard" style="display:none">
+    <h2>② 看波形 · 拖选一段</h2>
+    <div class="wavewrap"><canvas id="wave"></canvas></div>
+    <div class="selrow">
+      <span>选区 <b id="selInfo">—</b></span>
+      <button id="selAll">全选</button>
+      <button id="snapA">起点对齐 0.1s</button>
+      <button id="addSeg" class="primary">＋ 加入片段列表</button>
+    </div>
+  </div>
+
+  <div class="card" id="segCard" style="display:none">
+    <h2>③ 片段列表 · 拼起来就是成品</h2>
+    <p class="hint">按列表顺序拼接。例如「0–10s 的钩子 + 30–45s 的副歌」→ 导出一个 25 秒的新 WAV。</p>
+    <div class="seglist" id="segs"><div class="empty">还没有片段。上面选一段，点「＋ 加入片段列表」。</div></div>
+    <div class="iss" id="audit"></div>
+    <div class="rowbtns">
+      <button id="clearSegs" class="danger">清空列表</button>
+      <button id="exportBtn" class="primary">导出拼接 WAV</button>
+      <span id="dl"></span>
+    </div>
+    <audio id="player" controls></audio>
+  </div>
+
+</div>
+
+<script src="core.js"></script>
+<script>
+(function(){
+  'use strict';
+  var WC = window.WaveCut;
+  var parsed = null, fname = 'cut';
+  var selFrom = 0, selTo = 0;   // 帧
+  var segments = [];            // [{from,to}]
+  var canvas = document.getElementById('wave');
+  var ctx = canvas.getContext('2d');
+
+  function $(id){ return document.getElementById(id); }
+
+  // ---------- 载入 ----------
+  $('drop').addEventListener('click', function(){ $('file').click(); });
+  $('file').addEventListener('change', function(e){ if (e.target.files[0]) loadFile(e.target.files[0]); });
+  ['dragenter','dragover'].forEach(function(ev){
+    $('drop').addEventListener(ev, function(e){ e.preventDefault(); $('drop').classList.add('over'); });
+  });
+  ['dragleave','drop'].forEach(function(ev){
+    $('drop').addEventListener(ev, function(e){ e.preventDefault(); $('drop').classList.remove('over'); });
+  });
+  $('drop').addEventListener('drop', function(e){
+    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) loadFile(f);
+  });
+
+  function loadFile(file){
+    var reader = new FileReader();
+    reader.onload = function(){
+      var buf = new Uint8Array(reader.result);
+      var p = WC.parseWav(buf);
+      if (!p.ok){ alert('解析失败：' + p.error); return; }
+      parsed = p;
+      fname = (file.name || 'audio').replace(/\.wav$/i, '');
+      selFrom = 0; selTo = p.frames;
+      segments = [{ from: 0, to: p.frames }];
+      showMeta(file);
+      $('waveCard').style.display = '';
+      $('segCard').style.display = '';
+      renderWave();
+      renderSel();
+      renderSegs();
+      updatePlayer();
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  function showMeta(file){
+    var m = $('meta'); m.style.display = 'grid';
+    var f = parsed.format;
+    m.innerHTML = [
+      ['文件', file.name],
+      ['时长', WC.fmtTime(parsed.duration)],
+      ['采样率', f.sampleRate + ' Hz'],
+      ['位深 / 编码', f.bitsPerSample + ' bit ' + (f.isFloat ? 'float' : 'PCM')],
+      ['声道', f.channels + ' 声道 · ' + parsed.frames + ' 帧'],
+    ].map(function(kv){ return '<div class="m"><div class="k">' + kv[0] + '</div><div class="v">' + esc(kv[1]) + '</div></div>'; }).join('');
+  }
+
+  function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+
+  // ---------- 波形 ----------
+  function renderWave(){
+    if (!parsed) return;
+    var dpr = window.devicePixelRatio || 1;
+    var w = canvas.clientWidth || 900, h = canvas.clientHeight || 170;
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    // 背景
+    ctx.fillStyle = '#0a0d11'; ctx.fillRect(0, 0, w, h);
+    var bins = Math.max(80, Math.floor(w));
+    var pk = WC.peaks(parsed, 0, 0, parsed.frames, bins);
+    var mid = h / 2;
+    var maxP = 0; for (var i = 0; i < bins; i++) if (pk[i] > maxP) maxP = pk[i];
+    var scale = maxP > 0 ? (h * 0.46) / maxP : 1;
+
+    // 选区高亮
+    var total = parsed.frames || 1;
+    var x0 = selFrom / total * w, x1 = selTo / total * w;
+    ctx.fillStyle = 'rgba(94,224,176,0.13)';
+    ctx.fillRect(x0, 0, Math.max(1, x1 - x0), h);
+    ctx.strokeStyle = 'rgba(94,224,176,0.75)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x0, 0); ctx.lineTo(x0, h); ctx.moveTo(x1, 0); ctx.lineTo(x1, h); ctx.stroke();
+
+    // 波形柱
+    ctx.fillStyle = '#3fb794';
+    for (var k = 0; k < bins; k++){
+      var x = k / bins * w;
+      var bw = Math.max(1, w / bins * 0.75);
+      var hh = Math.max(1, pk[k] * scale);
+      ctx.fillRect(x, mid - hh, bw, hh * 2);
+    }
+    // 中线
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.beginPath(); ctx.moveTo(0, mid); ctx.lineTo(w, mid); ctx.stroke();
+
+    // 时间刻度
+    ctx.fillStyle = '#5d6b7d'; ctx.font = '11px ui-monospace,monospace'; ctx.textAlign = 'center';
+    var step = niceStep(parsed.duration);
+    for (var t = 0; t <= parsed.duration + 1e-9; t += step){
+      var xx = t / parsed.duration * w;
+      ctx.fillRect(xx, h - 12, 1, 12);
+      if (t <= parsed.duration) ctx.fillText(WC.fmtTime(t).replace(/\.\d+$/, ''), Math.min(w - 18, Math.max(18, xx)), h - 16);
+    }
+    // 拖拽手柄
+    ctx.fillStyle = 'rgba(94,224,176,0.9)';
+    ctx.fillRect(x0 - 2, 0, 4, 14); ctx.fillRect(x1 - 2, 0, 4, 14);
+  }
+
+  function niceStep(dur){
+    var raw = dur / 8;
+    var cands = [0.05,0.1,0.25,0.5,1,2,5,10,15,30,60,120,300,600];
+    for (var i = 0; i < cands.length; i++) if (cands[i] >= raw) return cands[i];
+    return 600;
+  }
+
+  // ---------- 选区交互（拖拽） ----------
+  var dragging = false, dragAnchor = 0;
+  function frameFromEvent(e){
+    var rect = canvas.getBoundingClientRect();
+    var x = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+    var ratio = Math.max(0, Math.min(1, x / rect.width));
+    return Math.round(ratio * parsed.frames);
+  }
+  function startDrag(e){
+    if (!parsed) return;
+    dragging = true;
+    dragAnchor = frameFromEvent(e);
+    selFrom = dragAnchor; selTo = dragAnchor;
+    renderWave(); renderSel();
+    e.preventDefault();
+  }
+  function moveDrag(e){
+    if (!dragging || !parsed) return;
+    var f = frameFromEvent(e);
+    selFrom = Math.min(dragAnchor, f); selTo = Math.max(dragAnchor, f);
+    renderWave(); renderSel();
+  }
+  function endDrag(){
+    if (!dragging) return;
+    dragging = false;
+    if (selTo - selFrom < 1){ selFrom = dragAnchor; selTo = dragAnchor; }
+    renderSel();
+  }
+  canvas.addEventListener('mousedown', startDrag);
+  window.addEventListener('mousemove', moveDrag);
+  window.addEventListener('mouseup', endDrag);
+  canvas.addEventListener('touchstart', startDrag, { passive: false });
+  window.addEventListener('touchmove', moveDrag, { passive: false });
+  window.addEventListener('touchend', endDrag);
+  window.addEventListener('resize', function(){ if (parsed) renderWave(); });
+
+  function renderSel(){
+    if (!parsed) return;
+    var a = WC.frameToSec(selFrom, parsed.format.sampleRate);
+    var b = WC.frameToSec(selTo, parsed.format.sampleRate);
+    $('selInfo').textContent = WC.fmtTime(a) + ' → ' + WC.fmtTime(b) + ' ( ' + (b - a).toFixed(3) + ' s )';
+  }
+
+  $('selAll').addEventListener('click', function(){
+    if (!parsed) return;
+    selFrom = 0; selTo = parsed.frames; renderWave(); renderSel();
+  });
+  $('snapA').addEventListener('click', function(){
+    if (!parsed) return;
+    var sr = parsed.format.sampleRate;
+    selFrom = Math.round(selFrom / sr / 0.1) * 0.1 * sr;
+    selTo = Math.round(selTo / sr / 0.1) * 0.1 * sr;
+    renderWave(); renderSel();
+  });
+
+  // ---------- 片段列表 ----------
+  $('addSeg').addEventListener('click', function(){
+    if (!parsed) return;
+    if (selTo - selFrom < 1){ alert('请先在波形上拖选一段（或点「全选」）'); return; }
+    segments.push({ from: selFrom, to: selTo });
+    renderSegs();
+  });
+  $('clearSegs').addEventListener('click', function(){
+    segments = []; renderSegs(); $('dl').innerHTML = ''; $('player').removeAttribute('src');
+  });
+
+  function renderSegs(){
+    var wrap = $('segs');
+    if (!segments.length){ wrap.innerHTML = '<div class="empty">还没有片段。上面选一段，点「＋ 加入片段列表」。</div>'; }
+    else {
+      wrap.innerHTML = segments.map(function(s, i){
+        var sr = parsed.format.sampleRate;
+        var a = WC.frameToSec(s.from, sr), b = WC.frameToSec(s.to, sr);
+        return '<div class="seg"><span class="no">' + (i + 1) + '</span>' +
+          '<span class="t">' + WC.fmtTime(a) + ' → ' + WC.fmtTime(b) + '</span>' +
+          '<span class="d">(' + (b - a).toFixed(2) + 's)</span>' +
+          '<span class="sp"></span>' +
+          '<button class="x" data-i="' + i + '" title="删除">✕</button></div>';
+      }).join('');
+      Array.prototype.forEach.call(wrap.querySelectorAll('button.x'), function(btn){
+        btn.addEventListener('click', function(){
+          segments.splice(+btn.dataset.i, 1); renderSegs();
+        });
+      });
+    }
+    // 体检
+    var issues = WC.auditSegments(segments);
+    $('audit').textContent = issues.length ? issues.map(function(it){ return '⚠ 第 ' + (it.i + 1) + ' 段：' + it.msg; }).join('  ·  ') : '';
+    $('exportBtn').disabled = !segments.length;
+  }
+
+  // ---------- 导出 ----------
+  $('exportBtn').addEventListener('click', function(){
+    if (!parsed || !segments.length) return;
+    var bytes = WC.cutWav(parsed, segments);
+    if (!bytes.length){ alert('片段为空，无法导出'); return; }
+    var blob = new Blob([bytes], { type: 'audio/wav' });
+    var url = URL.createObjectURL(blob);
+    var name = fname + '.cut.wav';
+    $('dl').innerHTML = '<a class="dl" href="' + url + '" download="' + esc(name) + '">⬇ 下载 ' + esc(name) +
+      '（' + WC.fmtTime(WC.totalDuration(segments, parsed.format.sampleRate)) + '）</a>';
+    var player = $('player'); player.src = url; player.load();
+  });
+
+  function updatePlayer(){
+    $('player').removeAttribute('src');
+    $('dl').innerHTML = '';
+  }
+})();
+</script>
+</body>
+</html>
